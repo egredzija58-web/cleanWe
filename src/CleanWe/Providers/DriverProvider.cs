@@ -324,9 +324,11 @@ public static class Catalog
                 var cells = Regex.Matches(row.Groups[2].Value, @"<td[^>]*>(.*?)</td>", RegexOptions.Singleline)
                     .Select(m => WebUtility.HtmlDecode(Regex.Replace(m.Groups[1].Value, "<[^>]+>", " ")).Trim())
                     .Select(t => Regex.Replace(t, @"\s+", " ")).ToList();
-                var title = WebUtility.HtmlDecode(Regex.Match(row.Groups[2].Value, @"_link""[^>]*>\s*(.*?)\s*</a>", RegexOptions.Singleline).Groups[1].Value).Trim();
+                var title = WebUtility.HtmlDecode(Regex.Match(row.Groups[2].Value, @"_link['""][^>]*>\s*(.*?)\s*</a>", RegexOptions.Singleline).Groups[1].Value).Trim();
                 var date = cells.Select(c => DateTime.TryParse(c, System.Globalization.CultureInfo.GetCultureInfo("en-US"), System.Globalization.DateTimeStyles.None, out var dt) ? dt : (DateTime?)null).FirstOrDefault(x => x.HasValue);
-                var ver = cells.FirstOrDefault(c => Regex.IsMatch(c, @"^\d+(\.\d+){1,3}$"));
+                // Stupac „Version” za drivere je obično „n/a”; verzija je na kraju naslova („Proizvođač - Klasa - 24.4.26429.0”).
+                var ver = cells.FirstOrDefault(c => Regex.IsMatch(c, @"^\d+(\.\d+){1,3}$"))
+                          ?? Regex.Matches(title, @"\d+(\.\d+){2,3}").Select(m => m.Value).LastOrDefault();
                 var size = cells.Select(c => Regex.Match(c, @"\d+([.,]\d+)?\s?(KB|MB|GB)")).FirstOrDefault(m => m.Success)?.Value;
                 result.Add(new DriverOption { Kind = "catalog", UpdateId = id, Title = string.IsNullOrEmpty(title) ? null : title, Version = ver, Date = date, Size = size });
             }

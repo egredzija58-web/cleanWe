@@ -148,7 +148,7 @@ public sealed class MainViewModel : ObservableObject
         finally { IsScanning = false; }
         foreach (var i in cat.Items) i.RefreshStatus();
         if (_focused != null && cat.Items.Contains(_focused)) BuildInfo(_focused);
-        if (Current == cat && tweakItems.Count > 0)
+        if (Current == cat && tweakItems.Count > 0 && !IsBusy && !IsConfirmOpen && !IsUndoOpen)
         {
             int act = tweakItems.Count(i => i.Model.Status == "Aktivno"), inact = tweakItems.Count(i => i.Model.Status == "Neaktivno"),
                 part = tweakItems.Count(i => i.Model.Status == "Djelomično");
@@ -329,9 +329,9 @@ public sealed class MainViewModel : ObservableObject
     internal void UpdateTotals()
     {
         _total = 0;
-        foreach (var c in _all.Where(c => c.Items != null))
+        foreach (var c in _all)
         {
-            c.Count = c.Items.Count(i => i.IsChecked && !i.IsPreset);
+            c.Count = c.Items?.Count(i => i.IsChecked && !i.IsPreset) ?? 0;
             _total += c.Count;
         }
         Raise(nameof(CatCountText)); Raise(nameof(FooterText)); Raise(nameof(ApplyLabel)); Raise(nameof(ApplyEnabled));
