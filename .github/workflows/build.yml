@@ -3,7 +3,6 @@ name: Build
 on:
   push:
     branches: [ main ]
-    tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
 
@@ -20,12 +19,14 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Verzija
+      - name: Verzija (iz CleanWe.csproj)
         id: ver
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.Substring(1) } else { $v = "1.0.0" }
+          [xml]$p = Get-Content src/CleanWe/CleanWe.csproj
+          $v = ($p.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
           "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Verzija: $v"
 
       - name: Publish (jedan .exe)
         shell: pwsh
@@ -50,9 +51,14 @@ jobs:
             publish/cleanWe.exe
             publish/cleanWe.exe.sha256
 
+      # Novi Release nastaje automatski kad se u CleanWe.csproj poveća <Version> i promjena dođe u main.
       - name: GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create $env:GITHUB_REF_NAME publish/cleanWe.exe publish/cleanWe.exe.sha256 --title "cleanWe $env:GITHUB_REF_NAME" --generate-notes
+        run: |
+          $tag = "v${{ steps.ver.outputs.version }}"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) { Write-Host "Release $tag već postoji, preskačem."; exit 0 }
+          gh release create $tag publish/cleanWe.exe publish/cleanWe.exe.sha256 --target $env:GITHUB_SHA --title "cleanWe $tag" --generate-notes

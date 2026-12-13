@@ -31,12 +31,7 @@ Kad je čuvar uključen, cleanWe se pri prijavi pokreće u pozadini (`--guard`) 
 Gotov `cleanWe.exe` nalazi se pod **Releases**. Program pri pokretanju traži administratorska prava (UAC) i sam provjerava postoji li novija verzija na GitHubu. Preuzetu datoteku provjerava SHA-256 hashom.
 
 ## Izrada nove verzije
-GitHub Actions (`.github/workflows/build.yml`) kompajlira program pri svakom pushu. Novi Release nastaje kad se pošalje oznaka verzije:
-
-```
-git tag v1.0.1
-git push origin v1.0.1
-```
+GitHub Actions (`.github/workflows/build.yml`) kompajlira program pri svakom pushu. Za novu verziju povećajte `<Version>` u `src/CleanWe/CleanWe.csproj` (npr. `1.0.1`) i pošaljite promjenu u `main`. Workflow tada sam napravi Release `v1.0.1` s datotekama `cleanWe.exe` i `cleanWe.exe.sha256`, a postojeće instalacije cleanWea ponude ažuriranje.
 
 ## Dodavanje tweakova
 Svi tweakovi nalaze se u `src/CleanWe/Data/tweaks.json`: registar, servisi, zakazani zadaci, Appx paketi, naredbe i pravila vatrozida. Prethodne vrijednosti cleanWe sam zapisuje, pa se svaka promjena može poništiti. Programi za instalaciju nalaze se u `src/CleanWe/Data/apps.json`.
