@@ -26,6 +26,8 @@ public sealed class ItemModel
     /// <summary>Samo informacija, bez kvačice.</summary>
     public bool InfoOnly { get; set; }
     public string Link { get; set; }
+    /// <summary>Tipka u desnom stupcu koja odmah izvršava radnju (npr. „Ažuriraj sada”).</summary>
+    public string ActionLabel { get; set; }
     public object Tag { get; set; }
 
     /// <summary>Stanje na računalu: Aktivno, Neaktivno, Deinstalirano, Instalirano… (prikazuje se lijevo od oznake).</summary>

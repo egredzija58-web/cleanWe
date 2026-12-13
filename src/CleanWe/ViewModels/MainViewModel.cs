@@ -207,7 +207,8 @@ public sealed class MainViewModel : ObservableObject
             History = (m.History ?? new()).Select(h => new HistoryViewModel { Title = h.Title, Detail = h.Detail, Status = h.Status, Tone = h.Tone }).ToList(),
             TechLabel = m.TechLabel ?? "Tehnički detalji",
             Tech = m.Tech.Where(t => !string.IsNullOrEmpty(t)).ToList(),
-            Link = m.Link
+            Link = m.Link,
+            ActionLabel = m.ActionLabel
         };
     }
 
@@ -655,7 +656,57 @@ public sealed class MainViewModel : ObservableObject
                $"cleanWe provjerava postoji li nova verzija na GitHubu ({Updater.Repo}). Ništa se ne instalira bez vašeg pristanka. Trenutna verzija: {Updater.Current.ToString(3)}.",
                "Provjera", s.Updates, ("start", "Pri svakom pokretanju", null), ("week", "Jednom tjedno", null), ("never", "Nikad", null))
         };
+        list.Add(new ItemModel
+        {
+            Id = "updnow", Title = "Ažuriraj sada", Sub = $"Trenutna verzija {Updater.Current.ToString(3)}", Tone = "info", InfoOnly = true,
+            What = $"Odmah provjerava GitHub ({Updater.Repo}). Ako postoji nova verzija, preuzima je, provjerava SHA-256 hash, briše staru verziju, a na njezino mjesto stavlja i pokreće novu. Vaše postavke i sesije ostaju sačuvane.",
+            Facts = new()
+            {
+                new[] { "Trenutna verzija", Updater.Current.ToString(3) },
+                new[] { "Zadnja provjera", s.LastUpdateCheck == default ? "Još nije provjereno" : Text.DateTimeText(s.LastUpdateCheck) }
+            },
+            ActionLabel = "Provjeri i ažuriraj sada"
+        });
         return list.Select(m => new ItemViewModel(m, cat)).ToList();
+    }
+
+    public RelayCommand InfoActionCommand => new(async () =>
+    {
+        if (_focused?.Id == "updnow") await UpdateNowAsync();
+    });
+
+    private async Task UpdateNowAsync()
+    {
+        BusyLog.Clear(); BusyDone = false; BusyTitle = "Ažuriranje cleanWea"; BusyActionLabel = null; IsBusy = true;
+        Say($"Trenutna verzija: {Updater.Current.ToString(3)}");
+        Say("Provjeravam GitHub…");
+        UpdateInfo info;
+        try { info = await Updater.CheckAsync(force: true); }
+        catch (Exception ex) { Say("⚠ Provjera nije uspjela: " + ex.Message); BusyTitle = "Ažuriranje nije uspjelo"; BusyDone = true; return; }
+
+        if (info == null) { Say("Na GitHubu još nema objavljene verzije."); BusyTitle = "Nema nove verzije"; BusyDone = true; return; }
+
+        async Task Install()
+        {
+            BusyDone = false;
+            BusyTitle = $"Instaliram cleanWe {info.Version.ToString(3)}…";
+            try { await Updater.InstallAsync(info, Say); }
+            catch (Exception ex) { Say("⚠ " + ex.Message); BusyTitle = "Ažuriranje nije uspjelo"; BusyDone = true; }
+        }
+
+        if (Updater.IsNewer(info))
+        {
+            Say($"Pronađena je nova verzija: {info.Version.ToString(3)}");
+            await Install();
+        }
+        else
+        {
+            Say($"Već imate najnoviju verziju ({info.Version.ToString(3)}).");
+            BusyTitle = "cleanWe je ažuran";
+            BusyActionLabel = "Svejedno ponovno instaliraj";
+            _busyAction = Install;
+            BusyDone = true;
+        }
     }
 
     private void ApplySetting(string id, string value)

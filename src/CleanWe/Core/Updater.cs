@@ -28,7 +28,8 @@ public static class Updater
         return h;
     }
 
-    public static async Task<UpdateInfo> CheckAsync()
+    /// <param name="force">Vrati zadnju objavljenu verziju i ako nije novija od trenutne.</param>
+    public static async Task<UpdateInfo> CheckAsync(bool force = false)
     {
         using var h = Client();
         var json = await h.GetStringAsync($"https://api.github.com/repos/{Repo}/releases/latest");
@@ -45,8 +46,10 @@ public static class Updater
         }
         AppSettings.Current.LastUpdateCheck = DateTime.Now;
         AppSettings.Save();
-        return info.ExeUrl != null && v > Normalize(Current) ? info : null;
+        return info.ExeUrl != null && (force || v > Normalize(Current)) ? info : null;
     }
+
+    public static bool IsNewer(UpdateInfo i) => i != null && i.Version > Normalize(Current);
 
     private static Version Normalize(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build));
 
@@ -84,8 +87,10 @@ public static class Updater
         File.WriteAllText(script,
             "@echo off\r\n" +
             $"timeout /t 2 /nobreak >nul\r\n" +
-            $":retry\r\ncopy /y \"{tmp}\" \"{exe}\" >nul || (timeout /t 1 /nobreak >nul & goto retry)\r\n" +
-            $"del \"{tmp}\"\r\nstart \"\" \"{exe}\"\r\ndel \"%~f0\"\r\n");
+            // stara verzija se briše (prepisuje novom), pa se nova pokreće
+            $":retry\r\ndel /f /q \"{exe}\" >nul 2>&1\r\nif exist \"{exe}\" (timeout /t 1 /nobreak >nul & goto retry)\r\n" +
+            $"move /y \"{tmp}\" \"{exe}\" >nul\r\n" +
+            $"start \"\" \"{exe}\"\r\ndel \"%~f0\"\r\n");
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { CreateNoWindow = true, UseShellExecute = false });
         say("Ponovno pokrećem cleanWe…");
         System.Windows.Application.Current.Shutdown();

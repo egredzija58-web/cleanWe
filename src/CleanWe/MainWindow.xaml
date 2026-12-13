@@ -408,6 +408,9 @@
                                 <Button Content="Otvori vodič" Style="{StaticResource Chip}" HorizontalAlignment="Left" Margin="0,12,0,0"
                                         Command="{Binding DataContext.OpenLinkCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                         Visibility="{Binding Link, Converter={StaticResource Vis}}"/>
+                                <Button Content="{Binding ActionLabel}" Style="{StaticResource AccentButton}" FontSize="16" Height="48" Padding="24,0" HorizontalAlignment="Left" Margin="0,16,0,0"
+                                        Command="{Binding DataContext.InfoActionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Visibility="{Binding HasAction, Converter={StaticResource Vis}}"/>
 
                                 <!-- Izbor (verzija drivera, način rada, radnja…) -->
                                 <StackPanel Margin="0,18,0,0" Visibility="{Binding HasChoiceArea, Converter={StaticResource Vis}}">

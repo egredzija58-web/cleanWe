@@ -160,6 +160,8 @@ public sealed class InfoViewModel
     public string TechLabel { get; init; } = "Tehnički detalji";
     public List<string> Tech { get; init; } = new();
     public string Link { get; init; }
+    public string ActionLabel { get; init; }
+    public bool HasAction => !string.IsNullOrEmpty(ActionLabel);
 
     public bool HasBadge => !string.IsNullOrEmpty(Badge);
     public bool HasChoiceArea => Item != null && (Item.HasChoices || Item.ChoicesLoading || Item.Model.LazyChoices);
