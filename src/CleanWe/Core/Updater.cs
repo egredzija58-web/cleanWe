@@ -86,9 +86,9 @@ public static class Updater
         var script = Path.Combine(Path.GetTempPath(), "cleanWe-update.cmd");
         File.WriteAllText(script,
             "@echo off\r\n" +
-            $"timeout /t 2 /nobreak >nul\r\n" +
+            $"ping -n 3 127.0.0.1 >nul\r\n" +
             // stara verzija se briše (prepisuje novom), pa se nova pokreće
-            $":retry\r\ndel /f /q \"{exe}\" >nul 2>&1\r\nif exist \"{exe}\" (timeout /t 1 /nobreak >nul & goto retry)\r\n" +
+            $":retry\r\ndel /f /q \"{exe}\" >nul 2>&1\r\nif exist \"{exe}\" (ping -n 2 127.0.0.1 >nul & goto retry)\r\n" +
             $"move /y \"{tmp}\" \"{exe}\" >nul\r\n" +
             $"start \"\" \"{exe}\"\r\ndel \"%~f0\"\r\n");
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { CreateNoWindow = true, UseShellExecute = false });
