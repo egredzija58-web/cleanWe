@@ -1,0 +1,409 @@
+using System.Text.Json;
+using CleanWe.Core;
+using Microsoft.Win32;
+
+namespace CleanWe.Providers;
+
+public sealed class TweakFile
+{
+    public List<CategoryDef> Categories { get; set; } = new();
+    public List<TweakDef> Tweaks { get; set; } = new();
+}
+
+public sealed class CategoryDef
+{
+    public string Id { get; set; }
+    public string Name { get; set; }
+    public string Group { get; set; }
+    public string Icon { get; set; }
+    public string Desc { get; set; }
+}
+
+public sealed class RegDef
+{
+    public string Path { get; set; }
+    public string Name { get; set; }
+    public string Type { get; set; } = "DWord";
+    public JsonElement Value { get; set; }
+    public bool Delete { get; set; }
+}
+
+public sealed class ServiceDef
+{
+    public string Name { get; set; }
+    public string Startup { get; set; } // Manual | Disabled | Automatic | AutomaticDelayed
+}
+
+public sealed class CommandDef
+{
+    public string Run { get; set; }
+    public string Undo { get; set; }
+    public string Shell { get; set; } = "cmd"; // cmd | ps
+}
+
+public sealed class FirewallDef
+{
+    public string Name { get; set; }
+    public string Service { get; set; }
+    public string Program { get; set; }
+}
+
+public sealed class ChoiceDef
+{
+    public string Id { get; set; }
+    public string Label { get; set; }
+    public string Sub { get; set; }
+    public string Badge { get; set; }
+    public string Tone { get; set; }
+    public List<string> Servers { get; set; }
+}
+
+public sealed class TweakDef
+{
+    public string Id { get; set; }
+    public string Category { get; set; }
+    public string Title { get; set; }
+    public string Sub { get; set; }
+    public string Badge { get; set; }
+    public string Tone { get; set; } = "ok";
+    public bool Rec { get; set; }
+    public string What { get; set; }
+    public List<string[]> Facts { get; set; } = new();
+    public List<string> Tech { get; set; } = new();
+    public string TechLabel { get; set; }
+    public int MinBuild { get; set; }
+    public List<string> Preset { get; set; }
+    public bool InfoOnly { get; set; }
+    public string Link { get; set; }
+    public List<RegDef> Registry { get; set; } = new();
+    public List<ServiceDef> Services { get; set; } = new();
+    public List<string> Tasks { get; set; } = new();
+    public List<string> Appx { get; set; } = new();
+    public List<CommandDef> Commands { get; set; } = new();
+    public List<FirewallDef> Firewall { get; set; } = new();
+    public string Special { get; set; }
+    public bool ExplorerRestart { get; set; }
+    public string NotReversible { get; set; }
+    public string ChoiceLabel { get; set; }
+    public List<ChoiceDef> Choices { get; set; }
+}
+
+/// <summary>Kategorije čije su stavke opisane u Data/tweaks.json (kao winutil).</summary>
+public sealed class TweakProvider : ICategoryProvider
+{
+    private static TweakFile _file;
+    public static TweakFile File => _file ??= Json.Embedded<TweakFile>("tweaks.json");
+
+    private readonly CategoryDef _cat;
+    public TweakProvider(CategoryDef cat) { _cat = cat; }
+
+    public string Id => _cat.Id;
+    public string Name => _cat.Name;
+    public string Group => _cat.Group;
+    public string Icon => _cat.Icon;
+    public string Description => _cat.Desc;
+
+    public Task<List<ItemModel>> LoadAsync()
+    {
+        var items = File.Tweaks
+            .Where(t => t.Category == Id && WinInfo.Build >= t.MinBuild)
+            .Select(ToItem)
+            .ToList();
+        // Pakete s nedostupnim stavkama (npr. na Windowsu 10) svodimo na ono što postoji.
+        var ids = items.Select(i => i.Id).ToHashSet();
+        foreach (var i in items.Where(i => i.Preset != null)) i.Preset = i.Preset.Where(ids.Contains).ToList();
+        return Task.FromResult(items.Where(i => i.Preset == null || i.Preset.Count > 0).ToList());
+    }
+
+    private static ItemModel ToItem(TweakDef t)
+    {
+        var item = new ItemModel
+        {
+            Id = t.Id, Title = t.Title, Sub = t.Sub, Badge = t.Badge, Tone = t.Tone, Rec = t.Rec, What = t.What,
+            Facts = t.Facts ?? new(), Tech = t.Tech ?? new(), TechLabel = t.TechLabel, Preset = t.Preset,
+            InfoOnly = t.InfoOnly, Link = t.Link, ChoiceLabel = t.ChoiceLabel, Tag = t,
+            Choices = t.Choices?.Select(c => new ChoiceModel { Id = c.Id, Label = c.Label, Sub = c.Sub, Badge = c.Badge, Tone = c.Tone ?? "info", Tag = c }).ToList()
+        };
+        if (t.Id == "editionnote")
+        {
+            item.Facts = new()
+            {
+                new[] { "Ovo izdanje", WinInfo.EditionName },
+                new[] { "Najniža razina", WinInfo.SupportsTelemetryOff ? "Isključeno (0)" : "Obavezno (1)" },
+                new[] { "Trenutno postavljeno", Reg.Get(@"HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry")?.ToString() ?? "Nije postavljeno (zadano)" }
+            };
+        }
+        return item;
+    }
+
+    public async Task ApplyAsync(ItemModel item, ChoiceModel choice, Recorder rec)
+    {
+        var t = (TweakDef)item.Tag;
+        if (t.InfoOnly) return;
+
+        foreach (var r in t.Registry)
+        {
+            var path = r.Path.Replace("{USER}", Environment.UserName);
+            if (r.Delete) { rec.DeleteValue(path, r.Name); continue; }
+            var kind = Reg.ParseKind(r.Type);
+            rec.SetValue(path, r.Name ?? "", kind, ConvertValue(r.Value, kind));
+        }
+
+        foreach (var s in t.Services) await Services.SetStartupAsync(s.Name, s.Startup, rec);
+
+        foreach (var task in t.Tasks) await Tasks.DisableAsync(task, rec);
+
+        if (t.Appx.Count > 0) await Appx.RemoveAsync(t.Appx, rec);
+
+        foreach (var c in t.Commands)
+        {
+            rec.Say("  " + c.Run);
+            var r = c.Shell == "ps"
+                ? await Proc.PowerShellAsync(Environment.ExpandEnvironmentVariables(c.Run), 3600, l => rec.Say("    " + l))
+                : await Proc.CmdAsync(Environment.ExpandEnvironmentVariables(c.Run), 3600, l => rec.Say("    " + l));
+            if (!string.IsNullOrEmpty(c.Undo))
+            {
+                if (c.Shell == "ps") rec.UndoPowerShell(c.Undo); else rec.UndoCommand(c.Undo);
+            }
+        }
+
+        foreach (var f in t.Firewall) await Firewall.BlockAsync(f, rec);
+
+        switch (t.Special)
+        {
+            case "powerplan": await Specials.PowerPlanAsync(rec); break;
+            case "dns": await Specials.DnsAsync((ChoiceDef)choice?.Tag ?? t.Choices[0], rec); break;
+            case "onedrive": await Specials.RemoveOneDriveAsync(rec); break;
+            case "guard": await Specials.InstallGuardAsync(rec); break;
+            case "temp": await Specials.CleanTempAsync(rec); break;
+        }
+
+        if (!string.IsNullOrEmpty(t.NotReversible)) rec.NotReversible(t.NotReversible);
+        if (t.ExplorerRestart) rec.NeedsExplorerRestart = true;
+    }
+
+    private static object ConvertValue(JsonElement v, RegistryValueKind kind)
+    {
+        switch (kind)
+        {
+            case RegistryValueKind.DWord:
+                return v.ValueKind == JsonValueKind.Number ? unchecked((int)v.GetInt64()) : int.Parse(v.GetString()!);
+            case RegistryValueKind.QWord:
+                return v.ValueKind == JsonValueKind.Number ? v.GetInt64() : long.Parse(v.GetString()!);
+            case RegistryValueKind.Binary:
+                return v.GetString()!.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(h => Convert.ToByte(h, 16)).ToArray();
+            case RegistryValueKind.MultiString:
+                return v.EnumerateArray().Select(e => e.GetString()).ToArray();
+            default:
+                return v.ValueKind == JsonValueKind.String ? v.GetString() : v.ToString();
+        }
+    }
+}
+
+public static class Services
+{
+    public static async Task SetStartupAsync(string name, string startup, Recorder rec)
+    {
+        var key = $@"HKLM\SYSTEM\CurrentControlSet\Services\{name}";
+        var start = Reg.Get(key, "Start");
+        if (start == null) { rec.Say($"  Servis {name} ne postoji, preskačem."); return; }
+        var delayed = Reg.Get(key, "DelayedAutostart") is int d && d == 1;
+        var prev = (int)start switch
+        {
+            2 => delayed ? "delayed-auto" : "auto",
+            3 => "demand",
+            4 => "disabled",
+            _ => null
+        };
+        var target = startup.ToLowerInvariant() switch
+        {
+            "manual" => "demand",
+            "disabled" => "disabled",
+            "automatic" => "auto",
+            "automaticdelayed" => "delayed-auto",
+            _ => "demand"
+        };
+        if (prev == target) return;
+        rec.Say($"  Servis {name} → {startup}");
+        var r = await Proc.CmdAsync($"sc config \"{name}\" start= {target}", 60);
+        if (r.Ok && prev != null) rec.UndoCommand($"sc config \"{name}\" start= {prev}");
+        if (target == "disabled") await Proc.CmdAsync($"sc stop \"{name}\"", 60);
+    }
+}
+
+public static class Tasks
+{
+    public static async Task DisableAsync(string fullPath, Recorder rec)
+    {
+        var i = fullPath.LastIndexOf('\\');
+        var path = fullPath[..(i + 1)];
+        var name = fullPath[(i + 1)..];
+        var ps = $"$t = Get-ScheduledTask -TaskPath {Proc.Quote(path)} -TaskName {Proc.Quote(name)} -ErrorAction SilentlyContinue; " +
+                 "if ($t) { if ($t.State -ne 'Disabled') { $null = $t | Disable-ScheduledTask; 'DISABLED' } else { 'ALREADY' } } else { 'MISSING' }";
+        var r = await Proc.PowerShellAsync(ps, 120);
+        if (r.Output.Contains("DISABLED"))
+        {
+            rec.Say($"  Zadatak isključen: {name}");
+            rec.UndoPowerShell($"Get-ScheduledTask -TaskPath {Proc.Quote(path)} -TaskName {Proc.Quote(name)} -ErrorAction SilentlyContinue | Enable-ScheduledTask | Out-Null");
+        }
+    }
+
+    /// <summary>Isključuje sve zadatke čije ime odgovara uzorku (npr. NvTmRep*).</summary>
+    public static async Task DisableWildcardAsync(string pattern, Recorder rec)
+    {
+        var ps = $"Get-ScheduledTask -TaskName {Proc.Quote(pattern)} -ErrorAction SilentlyContinue | Where-Object State -ne 'Disabled' | ForEach-Object {{ $null = $_ | Disable-ScheduledTask; $_.TaskPath + '|' + $_.TaskName }}";
+        var r = await Proc.PowerShellAsync(ps, 120);
+        foreach (var line in r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var p = line.Split('|');
+            if (p.Length != 2) continue;
+            rec.UndoPowerShell($"Get-ScheduledTask -TaskPath {Proc.Quote(p[0])} -TaskName {Proc.Quote(p[1])} -ErrorAction SilentlyContinue | Enable-ScheduledTask | Out-Null");
+        }
+    }
+}
+
+public static class Appx
+{
+    public static async Task RemoveAsync(List<string> names, Recorder rec)
+    {
+        var list = string.Join(",", names.Select(Proc.Quote));
+        var ps = "$names = @(" + list + "); foreach ($n in $names) { " +
+                 "$p = Get-AppxPackage -AllUsers -Name $n -ErrorAction SilentlyContinue; " +
+                 "foreach ($x in $p) { try { Remove-AppxPackage -Package $x.PackageFullName -AllUsers -ErrorAction Stop; 'REMOVED|' + $x.Name } catch { try { Remove-AppxPackage -Package $x.PackageFullName -ErrorAction Stop; 'REMOVED|' + $x.Name } catch { 'FAILED|' + $x.Name } } }; " +
+                 "Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object DisplayName -eq $n | ForEach-Object { try { $null = Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName -AllUsers -ErrorAction Stop } catch {} } }";
+        var r = await Proc.PowerShellAsync(ps, 1800);
+        var removed = new List<string>();
+        foreach (var line in r.Output.Split('\n', StringSplitOptions.TrimEntries))
+        {
+            if (line.StartsWith("REMOVED|")) { removed.Add(line[8..]); rec.Say("  Uklonjeno: " + line[8..]); }
+            else if (line.StartsWith("FAILED|")) rec.Say("  ⚠ Nije uklonjeno: " + line[7..]);
+        }
+        if (removed.Count > 0)
+        {
+            // Pokušaj vraćanja: ponovna registracija iz WindowsApps (ako je paket još prisutan), inače ostaje Microsoft Store.
+            var back = string.Join(",", removed.Distinct().Select(Proc.Quote));
+            rec.UndoPowerShell("foreach ($n in @(" + back + ")) { Get-AppxPackage -AllUsers -Name $n -ErrorAction SilentlyContinue | ForEach-Object { try { Add-AppxPackage -DisableDevelopmentMode -Register (Join-Path $_.InstallLocation 'AppXManifest.xml') -ErrorAction Stop } catch {} } }");
+            rec.AddUndo(new UndoStep { Type = "Note", Note = "Aplikacije koje se ne vrate automatski mogu se ponovno instalirati iz Microsoft Storea: " + string.Join(", ", removed.Distinct()) });
+        }
+    }
+}
+
+public static class Firewall
+{
+    public static async Task BlockAsync(FirewallDef f, Recorder rec)
+    {
+        string target;
+        if (!string.IsNullOrEmpty(f.Service)) target = $"-Service {Proc.Quote(f.Service)}";
+        else
+        {
+            var path = Environment.ExpandEnvironmentVariables(f.Program ?? "");
+            if (!File.Exists(path)) return; // program nije instaliran
+            target = $"-Program {Proc.Quote(path)}";
+        }
+        var ps = $"Remove-NetFirewallRule -DisplayName {Proc.Quote(f.Name)} -ErrorAction SilentlyContinue; " +
+                 $"New-NetFirewallRule -DisplayName {Proc.Quote(f.Name)} -Group 'cleanWe' -Direction Outbound -Action Block {target} | Out-Null; 'OK'";
+        var r = await Proc.PowerShellAsync(ps, 120);
+        if (r.Output.Contains("OK"))
+        {
+            rec.Say("  Pravilo vatrozida: " + f.Name);
+            rec.UndoPowerShell($"Remove-NetFirewallRule -DisplayName {Proc.Quote(f.Name)} -ErrorAction SilentlyContinue");
+        }
+    }
+}
+
+public static class Specials
+{
+    public static async Task PowerPlanAsync(Recorder rec)
+    {
+        var cur = await Proc.CmdAsync("powercfg /getactivescheme", 30);
+        var m = System.Text.RegularExpressions.Regex.Match(cur.Output, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+        // Visoke performanse (ugrađeni plan). Ako je skriven, stvori ga iz predloška.
+        const string high = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
+        var r = await Proc.CmdAsync($"powercfg /setactive {high}", 30);
+        if (!r.Ok)
+        {
+            var dup = await Proc.CmdAsync($"powercfg -duplicatescheme {high}", 30);
+            var g = System.Text.RegularExpressions.Regex.Match(dup.Output, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+            if (g.Success) r = await Proc.CmdAsync($"powercfg /setactive {g.Value}", 30);
+        }
+        rec.Say(r.Ok ? "  Plan napajanja: Visoke performanse" : "  ⚠ Plan napajanja nije promijenjen (ovo računalo ga možda ne podržava).");
+        if (m.Success) rec.UndoCommand($"powercfg /setactive {m.Value}");
+    }
+
+    public static async Task DnsAsync(ChoiceDef choice, Recorder rec)
+    {
+        // Zapamti postojeće DNS postavke svih aktivnih adaptera.
+        var before = await Proc.PowerShellAsync(
+            "Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object { $i=$_.ifIndex; $d=(Get-DnsClientServerAddress -InterfaceIndex $i -AddressFamily IPv4).ServerAddresses -join ','; " +
+            "$dhcp=(Get-NetIPInterface -InterfaceIndex $i -AddressFamily IPv4).Dhcp; \"$i|$dhcp|$d\" }", 60);
+        var servers = string.Join(",", choice.Servers.Select(Proc.Quote));
+        await Proc.PowerShellAsync("Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses @(" + servers + ") }", 60);
+        rec.Say($"  DNS postavljen na: {string.Join(", ", choice.Servers)}");
+        foreach (var line in before.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var p = line.Split('|');
+            if (p.Length < 3) continue;
+            // Ako su DNS adrese bile automatske (prazne ili s DHCP-a bez ručnih), vrati na automatski.
+            if (string.IsNullOrWhiteSpace(p[2]))
+                rec.UndoPowerShell($"Set-DnsClientServerAddress -InterfaceIndex {p[0]} -ResetServerAddresses");
+            else
+                rec.UndoPowerShell($"Set-DnsClientServerAddress -InterfaceIndex {p[0]} -ServerAddresses @({string.Join(",", p[2].Split(',').Select(Proc.Quote))})");
+        }
+        await Proc.CmdAsync("ipconfig /flushdns", 30);
+    }
+
+    public static async Task RemoveOneDriveAsync(Recorder rec)
+    {
+        await Proc.CmdAsync("taskkill /f /im OneDrive.exe", 30);
+        var setup = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\OneDriveSetup.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"SysWOW64\OneDriveSetup.exe")
+        }.FirstOrDefault(File.Exists);
+        if (setup != null) await Proc.RunAsync(setup, "/uninstall", 600);
+        else await Proc.CmdAsync("winget uninstall --id Microsoft.OneDrive -e --silent --accept-source-agreements", 900);
+        rec.Say("  OneDrive je deinstaliran. Datoteke u mapi OneDrive ostaju na računalu.");
+        rec.UndoCommand("winget install --id Microsoft.OneDrive -e --silent --accept-package-agreements --accept-source-agreements");
+    }
+
+    public static async Task CleanTempAsync(Recorder rec)
+    {
+        long freed = 0;
+        foreach (var dir in new[] { Path.GetTempPath(), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp") })
+        {
+            try
+            {
+                foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    try { var len = new FileInfo(f).Length; File.Delete(f); freed += len; } catch { }
+                }
+                foreach (var d in Directory.EnumerateDirectories(dir))
+                {
+                    try { Directory.Delete(d, true); } catch { }
+                }
+            }
+            catch { }
+        }
+        await Proc.CmdAsync("cleanmgr /autoclean", 900);
+        rec.Say($"  Oslobođeno: {Text.Size(freed)}");
+    }
+
+    public static async Task InstallGuardAsync(Recorder rec)
+    {
+        var exe = Paths.ExePath;
+        var xml = $@"<?xml version=""1.0"" encoding=""UTF-16""?>
+<Task version=""1.2"" xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
+  <Triggers>
+    <LogonTrigger><Enabled>true</Enabled><Delay>PT2M</Delay></LogonTrigger>
+  </Triggers>
+  <Principals><Principal id=""Author""><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><ExecutionTimeLimit>PT10M</ExecutionTimeLimit></Settings>
+  <Actions Context=""Author""><Exec><Command>""{System.Security.SecurityElement.Escape(exe)}""</Command><Arguments>--guard</Arguments></Exec></Actions>
+</Task>";
+        var file = Path.Combine(Paths.Data, "guard-task.xml");
+        File.WriteAllText(file, xml, System.Text.Encoding.Unicode);
+        var r = await Proc.CmdAsync($"schtasks /Create /TN \"cleanWe\\Guard\" /XML \"{file}\" /F", 60);
+        rec.Say(r.Ok ? "  Čuvar postavki je uključen." : "  ⚠ Čuvar postavki nije uključen: " + r.Output.Trim());
+        rec.UndoCommand("schtasks /Delete /TN \"cleanWe\\Guard\" /F");
+    }
+}

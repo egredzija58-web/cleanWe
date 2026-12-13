@@ -1,0 +1,38 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="WindowBg" Color="#FAFAFA"/>
+    <SolidColorBrush x:Key="HeaderBg" Color="#EBEBEB"/>
+    <SolidColorBrush x:Key="SidebarBg" Color="#EBEBEB"/>
+    <SolidColorBrush x:Key="AsideBg" Color="#F3F3F3"/>
+    <SolidColorBrush x:Key="CardBg" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="ChipBg" Color="#E6E6E6"/>
+    <SolidColorBrush x:Key="ChipHover" Color="#DADADA"/>
+    <SolidColorBrush x:Key="SegOn" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="WinBtnBg" Color="#D6D6D6"/>
+    <SolidColorBrush x:Key="DividerStrong" Color="#D6D6D6"/>
+    <SolidColorBrush x:Key="Divider" Color="#DEDEDE"/>
+    <SolidColorBrush x:Key="CardBorder" Color="#E0E0E0"/>
+    <SolidColorBrush x:Key="RowDivider" Color="#EEEEEE"/>
+    <SolidColorBrush x:Key="TextStrong" Color="#1F1F1F"/>
+    <SolidColorBrush x:Key="TextBody" Color="#2B2B2B"/>
+    <SolidColorBrush x:Key="Text" Color="#3D3D3D"/>
+    <SolidColorBrush x:Key="TextMuted" Color="#5E5E5E"/>
+    <SolidColorBrush x:Key="BoxBorder" Color="#9E9E9E"/>
+    <SolidColorBrush x:Key="TechBg" Color="#2B2B2B"/>
+    <SolidColorBrush x:Key="TechFg" Color="#F0F0F0"/>
+    <SolidColorBrush x:Key="ToastBg" Color="#2B2B2B"/>
+    <SolidColorBrush x:Key="ToastBtn" Color="#454545"/>
+    <SolidColorBrush x:Key="UndoBg" Color="#FFF4F3"/>
+    <SolidColorBrush x:Key="Disabled" Color="#BDBDBD"/>
+    <SolidColorBrush x:Key="Overlay" Color="#61000000"/>
+    <SolidColorBrush x:Key="Scrollbar" Color="#CFCFCF"/>
+
+    <SolidColorBrush x:Key="Tone.ok.Bg" Color="#E3F3E7"/>
+    <SolidColorBrush x:Key="Tone.ok.Fg" Color="#17602D"/>
+    <SolidColorBrush x:Key="Tone.warn.Bg" Color="#FFF0D4"/>
+    <SolidColorBrush x:Key="Tone.warn.Fg" Color="#7A4A00"/>
+    <SolidColorBrush x:Key="Tone.bad.Bg" Color="#FDE1DF"/>
+    <SolidColorBrush x:Key="Tone.bad.Fg" Color="#A5221A"/>
+    <SolidColorBrush x:Key="Tone.info.Bg" Color="#E6EDF8"/>
+    <SolidColorBrush x:Key="Tone.info.Fg" Color="#234A87"/>
+</ResourceDictionary>

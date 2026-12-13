@@ -1,0 +1,416 @@
+{
+  "categories": [
+    { "id": "debloat", "name": "Debloat", "group": "Čišćenje", "icon": "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+      "desc": "Uklanja predinstalirane aplikacije koje većini ljudi ne trebaju. Većina se može vratiti iz Microsoft Storea." },
+    { "id": "privacy", "name": "Privatnost", "group": "Privatnost", "icon": "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+      "desc": "Gasi telemetriju, reklame i praćenje. Windows i programi šalju manje podataka." },
+    { "id": "network", "name": "Mreža", "group": "Privatnost", "icon": "M12 3a9 9 0 1 1 0 18a9 9 0 0 1 0-18M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18",
+      "desc": "Blokiranje telemetrije na razini mreže. To je jače od samih postavki: Windows ne može zaobići blokadu, a vrijedi i kad ažuriranje vrati postavke." },
+    { "id": "perf", "name": "Performanse", "group": "Sustav", "icon": "M13 2L4 14h7l-1 8 9-12h-7z",
+      "desc": "Servisi, napajanje i postavke koje ubrzavaju sustav." },
+    { "id": "look", "name": "Izgled", "group": "Sustav", "icon": "M4 5h16v11H4zM9 20h6M12 16v4",
+      "desc": "Izgled Windowsa. Gornje dvije stavke su paketi: jedan klik označi sve što im pripada, a pojedinačne stavke možete i dalje mijenjati." },
+    { "id": "system", "name": "System", "group": "Sustav", "icon": "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z",
+      "desc": "Održavanje i popravak sustava." }
+  ],
+  "tweaks": [
+    { "id": "xbox", "category": "debloat", "title": "Xbox aplikacije", "sub": "Xbox, Game Bar, Xbox prekrivači", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Uklanja Xbox aplikaciju i Game Bar. Ako ne igrate igre preko Xbox servisa ili Game Passa, ove aplikacije samo zauzimaju memoriju i pokreću se u pozadini. Xbox Identity Provider ostaje jer ga trebaju neke igre za prijavu.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da, iz Microsoft Storea"], ["Restart", "Nije potreban"]],
+      "tech": ["Remove-AppxPackage Microsoft.XboxApp, Microsoft.GamingApp", "Microsoft.XboxGamingOverlay, Microsoft.XboxGameOverlay", "Microsoft.XboxSpeechToTextOverlay"],
+      "appx": ["Microsoft.XboxApp", "Microsoft.GamingApp", "Microsoft.XboxGamingOverlay", "Microsoft.XboxGameOverlay", "Microsoft.XboxSpeechToTextOverlay"] },
+
+    { "id": "candy", "category": "debloat", "title": "Igre i reklamne aplikacije", "sub": "Candy Crush, Solitaire, TikTok, Spotify prečac…", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Briše igre i „preporučene“ aplikacije koje Windows sam instalira nakon prve prijave te gasi njihovu ponovnu automatsku instalaciju.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da, iz Microsoft Storea"], ["Restart", "Nije potreban"]],
+      "tech": ["Remove-AppxPackage *CandyCrush*, *Solitaire*, TikTok…", "SilentInstalledAppsEnabled = 0", "DisableWindowsConsumerFeatures = 1"],
+      "appx": ["king.com.CandyCrushSaga", "king.com.CandyCrushSodaSaga", "king.com.CandyCrushFriends", "Microsoft.MicrosoftSolitaireCollection", "SpotifyAB.SpotifyMusic", "BytedancePte.Ltd.TikTok", "Disney.37853FC22B2CE", "Facebook.Facebook", "Facebook.Instagram", "AmazonVideo.PrimeVideo", "4DF9E0F8.Netflix"],
+      "registry": [
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SilentInstalledAppsEnabled", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "OemPreInstalledAppsEnabled", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "PreInstalledAppsEnabled", "value": 0 },
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableWindowsConsumerFeatures", "value": 1 }
+      ] },
+
+    { "id": "news", "category": "debloat", "title": "Vijesti, vrijeme i widgeti", "sub": "Microsoft News, Weather, ploča s widgetima", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Uklanja aplikacije za vijesti i vremensku prognozu te gasi ploču s widgetima, koja u pozadini stalno dohvaća sadržaj s interneta.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Odjava"]],
+      "tech": ["Remove-AppxPackage Microsoft.BingNews, Microsoft.BingWeather", "AllowNewsAndInterests = 0"],
+      "appx": ["Microsoft.BingNews", "Microsoft.BingWeather"],
+      "registry": [ { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Dsh", "name": "AllowNewsAndInterests", "value": 0 } ],
+      "explorerRestart": true },
+
+    { "id": "teams", "category": "debloat", "title": "Teams (osobni) i Skype", "sub": "Microsoft Teams Free, Skype", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Uklanja besplatnu verziju Teamsa i Skype. Poslovni Teams instaliran preko tvrtke ostaje netaknut.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Nije potreban"]],
+      "tech": ["Remove-AppxPackage MSTeams, MicrosoftTeams, Microsoft.SkypeApp"],
+      "appx": ["MSTeams", "MicrosoftTeams", "Microsoft.SkypeApp"] },
+
+    { "id": "copilot", "category": "debloat", "title": "Copilot", "sub": "Microsoft Copilot aplikacija", "badge": "Sigurno", "tone": "ok", "rec": false,
+      "what": "Uklanja Copilot aplikaciju i gasi njegovo pokretanje iz programske trake. Ako koristite Copilot, ostavite ovo neoznačeno.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Odjava"]],
+      "tech": ["Remove-AppxPackage Microsoft.Copilot", "TurnOffWindowsCopilot = 1"],
+      "minBuild": 22000,
+      "appx": ["Microsoft.Copilot", "Microsoft.Windows.Ai.Copilot.Provider"],
+      "registry": [
+        { "path": "HKCU\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot", "name": "TurnOffWindowsCopilot", "value": 1 },
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot", "name": "TurnOffWindowsCopilot", "value": 1 }
+      ] },
+
+    { "id": "msextras", "category": "debloat", "title": "Microsoftovi dodaci", "sub": "Pomoć, Početak rada, Povratne informacije, Karte, Office Hub", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Uklanja male Microsoftove aplikacije koje većina ljudi nikad ne otvori: Get Help, Tips (Početak rada), Feedback Hub, Karte, People i Office Hub (reklamu za Microsoft 365).",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da, iz Microsoft Storea"]],
+      "tech": ["Microsoft.GetHelp, Microsoft.Getstarted, Microsoft.WindowsFeedbackHub", "Microsoft.WindowsMaps, Microsoft.People, Microsoft.MicrosoftOfficeHub"],
+      "appx": ["Microsoft.GetHelp", "Microsoft.Getstarted", "Microsoft.WindowsFeedbackHub", "Microsoft.WindowsMaps", "Microsoft.People", "Microsoft.MicrosoftOfficeHub", "Microsoft.549981C3F5F10"] },
+
+    { "id": "onedrive", "category": "debloat", "title": "OneDrive", "sub": "Sinkronizacija datoteka u oblak", "badge": "Oprez", "tone": "warn", "rec": false,
+      "what": "Deinstalira OneDrive. Datoteke koje su već na računalu ostaju, ali se prestaju sinkronizirati s oblakom. Datoteke koje su samo u oblaku (ikona oblačića) neće biti dostupne lokalno, pa ih prije toga preuzmite.",
+      "facts": [["Rizik", "Srednji — provjerite jesu li datoteke preuzete"], ["Može se vratiti", "Da, ponovnom instalacijom (winget)"], ["Restart", "Odjava"]],
+      "tech": ["OneDriveSetup.exe /uninstall"],
+      "special": "onedrive" },
+
+    { "id": "phone", "category": "debloat", "title": "Phone Link", "sub": "Povezivanje s mobitelom", "badge": "Sigurno", "tone": "ok", "rec": false,
+      "what": "Uklanja aplikaciju za povezivanje Android ili iPhone uređaja s računalom.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Nije potreban"]],
+      "tech": ["Remove-AppxPackage Microsoft.YourPhone"],
+      "appx": ["Microsoft.YourPhone"] },
+
+    { "id": "telemetry", "category": "privacy", "title": "Telemetrija", "sub": "Slanje dijagnostičkih podataka Microsoftu", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Postavlja slanje dijagnostičkih podataka na najnižu razinu koju dopušta vaše izdanje Windowsa, gasi servis koji ih prikuplja (Connected User Experiences) i isključuje zakazane zadatke za telemetriju (Compatibility Appraiser, CEIP…).",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Preporučen"]],
+      "tech": ["HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "AllowTelemetry = 0", "Servisi DiagTrack, dmwappushservice → Onemogućeni", "AutoLogger-Diagtrack-Listener → isključen"],
+      "registry": [
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "name": "AllowTelemetry", "value": 0 },
+        { "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection", "name": "AllowTelemetry", "value": 0 },
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "name": "DoNotShowFeedbackNotifications", "value": 1 },
+        { "path": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\AutoLogger-Diagtrack-Listener", "name": "Start", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Siuf\\Rules", "name": "NumberOfSIUFInPeriod", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "name": "TailoredExperiencesWithDiagnosticDataEnabled", "value": 0 }
+      ],
+      "services": [ { "name": "DiagTrack", "startup": "Disabled" }, { "name": "dmwappushservice", "startup": "Disabled" } ],
+      "tasks": [
+        "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser",
+        "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater",
+        "\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator",
+        "\\Microsoft\\Windows\\Customer Experience Improvement Program\\UsbCeip",
+        "\\Microsoft\\Windows\\Autochk\\Proxy",
+        "\\Microsoft\\Windows\\DiskDiagnostic\\Microsoft-Windows-DiskDiagnosticDataCollector",
+        "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClient",
+        "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClientOnScenarioDownload"
+      ] },
+
+    { "id": "editionnote", "category": "privacy", "title": "Razina telemetrije za ovo izdanje", "sub": "Home/Pro: najniža razina je „Obavezno“", "badge": "Info", "tone": "info", "infoOnly": true,
+      "what": "Na izdanjima Home i Pro Windows ne dopušta potpuno isključivanje dijagnostičkih podataka, nego samo najnižu razinu „Obavezno“. Potpuno isključivanje (razina 0) poštuju samo Enterprise, Education i Server. Za još manje slanja podataka upotrijebite i blokade u kategoriji Mreža.",
+      "facts": [], "tech": ["HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection\\AllowTelemetry"] },
+
+    { "id": "adid", "category": "privacy", "title": "Reklamni ID", "sub": "Personalizirane reklame u aplikacijama", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Gasi jedinstveni reklamni identifikator po kojem vas aplikacije prepoznaju i prikazuju ciljane reklame.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Nije potreban"]],
+      "tech": ["HKCU\\…\\AdvertisingInfo  Enabled = 0", "DisabledByGroupPolicy = 1"],
+      "registry": [
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "name": "Enabled", "value": 0 },
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo", "name": "DisabledByGroupPolicy", "value": 1 }
+      ] },
+
+    { "id": "activity", "category": "privacy", "title": "Povijest aktivnosti", "sub": "Pamćenje otvorenih datoteka i stranica", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Windows prestaje bilježiti koje ste programe, datoteke i stranice otvarali i prestaje ih slati u oblak.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Nije potreban"]],
+      "tech": ["EnableActivityFeed = 0", "PublishUserActivities = 0", "UploadUserActivities = 0"],
+      "registry": [
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "EnableActivityFeed", "value": 0 },
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "PublishUserActivities", "value": 0 },
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "UploadUserActivities", "value": 0 }
+      ] },
+
+    { "id": "tips", "category": "privacy", "title": "Savjeti i prijedlozi", "sub": "Reklame u Startu, postavkama i na zaključanom zaslonu", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Uklanja „prijedloge“, savjete i reklame koje se pojavljuju u Start izborniku, postavkama, Exploreru i na zaključanom zaslonu, kao i zaslon „Dovršimo postavljanje uređaja“.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Odjava"]],
+      "tech": ["ContentDeliveryManager  SubscribedContent-* = 0", "ScoobeSystemSettingEnabled = 0", "Start_IrisRecommendations = 0"],
+      "registry": [
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-338388Enabled", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-338389Enabled", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-338393Enabled", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-353694Enabled", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-353696Enabled", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-310093Enabled", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SystemPaneSuggestionsEnabled", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SoftLandingEnabled", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "RotatingLockScreenOverlayEnabled", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "name": "ScoobeSystemSettingEnabled", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_IrisRecommendations", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ShowSyncProviderNotifications", "value": 0 }
+      ] },
+
+    { "id": "bing", "category": "privacy", "title": "Bing u Start izborniku", "sub": "Web rezultati pri pretraživanju", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Pretraga u Start izborniku traži samo po računalu, bez Bing rezultata s interneta. Pretraga je brža i upiti se ne šalju van.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Odjava"]],
+      "tech": ["BingSearchEnabled = 0", "DisableSearchBoxSuggestions = 1"],
+      "registry": [
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "BingSearchEnabled", "value": 0 },
+        { "path": "HKCU\\Software\\Policies\\Microsoft\\Windows\\Explorer", "name": "DisableSearchBoxSuggestions", "value": 1 }
+      ],
+      "explorerRestart": true },
+
+    { "id": "location", "category": "privacy", "title": "Praćenje lokacije", "sub": "Pristup lokaciji za sve aplikacije", "badge": "Oprez", "tone": "warn", "rec": false,
+      "what": "Gasi lokacijske usluge. Aplikacije poput Karata i Vremena više neće znati gdje se nalazite, a neće raditi ni „Pronađi moj uređaj“ ni automatska vremenska zona.",
+      "facts": [["Rizik", "Srednji"], ["Može se vratiti", "Da"], ["Restart", "Nije potreban"]],
+      "tech": ["DisableLocation = 1", "ConsentStore\\location  Value = Deny"],
+      "registry": [
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\LocationAndSensors", "name": "DisableLocation", "value": 1 },
+        { "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\location", "name": "Value", "type": "String", "value": "Deny" }
+      ] },
+
+    { "id": "recall", "category": "privacy", "title": "Windows Recall", "sub": "Snimke zaslona za AI pretraživanje", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Isključuje Recall, značajku koja povremeno snima zaslon kako bi se kasnije mogla pretraživati vaša aktivnost.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Preporučen"]],
+      "tech": ["DisableAIDataAnalysis = 1"],
+      "minBuild": 26100,
+      "registry": [
+        { "path": "HKCU\\Software\\Policies\\Microsoft\\Windows\\WindowsAI", "name": "DisableAIDataAnalysis", "value": 1 },
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "name": "DisableAIDataAnalysis", "value": 1 }
+      ] },
+
+    { "id": "edgetel", "category": "privacy", "title": "Edge: telemetrija i prijedlozi", "sub": "Slanje podataka, pomoćnik za kupnju, preporuke", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Gasi Edgeovo slanje podataka o pregledavanju, pomoćnika za kupnju i preporučeni sadržaj. Edge zatim u postavkama piše da njime „upravlja organizacija“: to je normalno jer se postavke zadaju kao pravila (policy).",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Ponovno pokrenite Edge"]],
+      "tech": ["HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "DiagnosticData = 0", "EdgeShoppingAssistantEnabled = 0", "PersonalizationReportingEnabled = 0"],
+      "registry": [
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "name": "DiagnosticData", "value": 0 },
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "name": "EdgeShoppingAssistantEnabled", "value": 0 },
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "name": "PersonalizationReportingEnabled", "value": 0 },
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "name": "ShowRecommendationsEnabled", "value": 0 },
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "name": "HideFirstRunExperience", "value": 1 }
+      ] },
+
+    { "id": "nvtel", "category": "privacy", "title": "NVIDIA telemetrija", "sub": "Samo ako je instaliran NVIDIA driver", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "NVIDIA driver instalira zakazane zadatke koji šalju podatke o korištenju. Isključuju se samo ti zadaci, a driver i igre rade kao prije.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Primjenjuje se", "Samo ako postoje NVIDIA zadaci"]],
+      "tech": ["Get-ScheduledTask NvTmRep* | Disable-ScheduledTask"],
+      "commands": [ { "shell": "ps", "run": "Get-ScheduledTask -TaskName 'NvTmRep*' -ErrorAction SilentlyContinue | Disable-ScheduledTask | Out-Null", "undo": "Get-ScheduledTask -TaskName 'NvTmRep*' -ErrorAction SilentlyContinue | Enable-ScheduledTask | Out-Null" } ] },
+
+    { "id": "offtel", "category": "privacy", "title": "Office telemetrija", "sub": "Word, Excel, Outlook…", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Office šalje Microsoftu podatke o korištenju odvojeno od Windowsa. Ova promjena gasi slanje telemetrije i ankete s povratnim informacijama.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Primjenjuje se", "Office 2016 i noviji / Microsoft 365"]],
+      "tech": ["HKCU\\Software\\Policies\\Microsoft\\Office\\16.0\\Common\\ClientTelemetry", "SendTelemetry = 3, DisableTelemetry = 1", "Feedback  Enabled = 0, SurveyEnabled = 0"],
+      "registry": [
+        { "path": "HKCU\\Software\\Policies\\Microsoft\\Office\\16.0\\Common\\ClientTelemetry", "name": "SendTelemetry", "value": 3 },
+        { "path": "HKCU\\Software\\Policies\\Microsoft\\Office\\16.0\\Common\\ClientTelemetry", "name": "DisableTelemetry", "value": 1 },
+        { "path": "HKCU\\Software\\Policies\\Microsoft\\Office\\16.0\\Common\\Feedback", "name": "Enabled", "value": 0 },
+        { "path": "HKCU\\Software\\Policies\\Microsoft\\Office\\16.0\\Common\\Feedback", "name": "SurveyEnabled", "value": 0 }
+      ] },
+
+    { "id": "devtel", "category": "privacy", "title": "Telemetrija razvojnih alata", "sub": ".NET SDK i PowerShell 7", "badge": "Sigurno", "tone": "ok", "rec": false,
+      "what": ".NET SDK i PowerShell 7 šalju vlastitu telemetriju. Ova promjena postavlja sistemske varijable okruženja kojima je isključujete.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Ponovno otvorite terminal"]],
+      "tech": ["DOTNET_CLI_TELEMETRY_OPTOUT = 1", "POWERSHELL_TELEMETRY_OPTOUT = 1"],
+      "registry": [
+        { "path": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "name": "DOTNET_CLI_TELEMETRY_OPTOUT", "type": "String", "value": "1" },
+        { "path": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "name": "POWERSHELL_TELEMETRY_OPTOUT", "type": "String", "value": "1" }
+      ] },
+
+    { "id": "fwdiag", "category": "network", "title": "Vatrozid: blokiraj servis telemetrije", "sub": "Pravilo za servis DiagTrack, ne za IP adrese", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "U Windows vatrozidu dodaje pravilo koje servisu za telemetriju (DiagTrack) zabranjuje izlaz na internet. Pravilo vrijedi za sam servis, pa radi i kad Microsoft promijeni adrese svojih poslužitelja.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da, brisanjem pravila"], ["Utjecaj na Windows Update", "Nema"]],
+      "tech": ["New-NetFirewallRule -DisplayName 'cleanWe: DiagTrack'", "-Direction Outbound -Service DiagTrack -Action Block"],
+      "firewall": [ { "name": "cleanWe: DiagTrack", "service": "DiagTrack" } ] },
+
+    { "id": "fwapps", "category": "network", "title": "Vatrozid: blokiraj telemetriju programa", "sub": "Pomoćni procesi NVIDIA-e i Officea za slanje podataka", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Blokira izlazni promet samo za pomoćne procese koji šalju telemetriju. Sami programi i dalje imaju internet. Pravila se dodaju samo za programe koji su stvarno instalirani.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"]],
+      "tech": ["NvTelemetryContainer.exe", "Office: msoia.exe"],
+      "firewall": [
+        { "name": "cleanWe: NVIDIA telemetrija", "program": "%ProgramFiles%\\NVIDIA Corporation\\NvTelemetry\\NvTelemetryContainer.exe" },
+        { "name": "cleanWe: NVIDIA telemetrija (x86)", "program": "%ProgramFiles(x86)%\\NVIDIA Corporation\\NvTelemetry\\NvTelemetryContainer.exe" },
+        { "name": "cleanWe: Office telemetrija", "program": "%ProgramFiles%\\Microsoft Office\\root\\Office16\\msoia.exe" },
+        { "name": "cleanWe: Office telemetrija (x86)", "program": "%ProgramFiles(x86)%\\Microsoft Office\\root\\Office16\\msoia.exe" }
+      ] },
+
+    { "id": "dnsblock", "category": "network", "title": "DNS s blokiranjem praćenja", "sub": "DNS koji blokira poznate domene za praćenje i reklame", "badge": "Oprez", "tone": "warn", "rec": false,
+      "what": "Mijenja DNS poslužitelj na svim aktivnim mrežnim adapterima u onaj koji blokira poznate domene za praćenje i reklame. Djeluje na sve programe, ne samo na Windows. Rijetko koja stranica ili aplikacija zbog toga može prestati raditi, a poništavanjem se vraćaju prijašnje postavke.",
+      "facts": [["Rizik", "Srednji"], ["Može se vratiti", "Da, vraća prijašnji DNS"]],
+      "tech": ["Set-DnsClientServerAddress -ServerAddresses …"],
+      "special": "dns", "choiceLabel": "DNS poslužitelj",
+      "choices": [
+        { "id": "adguard", "label": "AdGuard DNS", "sub": "94.140.14.14 · 94.140.15.15 — blokira reklame i praćenje", "badge": "Preporučeno", "tone": "ok", "servers": ["94.140.14.14", "94.140.15.15"] },
+        { "id": "mullvad", "label": "Mullvad DNS (bez reklama)", "sub": "194.242.2.3 — blokira reklame i praćenje", "servers": ["194.242.2.3"] },
+        { "id": "quad9", "label": "Quad9", "sub": "9.9.9.9 · 149.112.112.112 — blokira zlonamjerne stranice, ne reklame", "servers": ["9.9.9.9", "149.112.112.112"] }
+      ] },
+
+    { "id": "routerguide", "category": "network", "title": "Vodič: blokiranje na routeru", "sub": "Pi-hole / AdGuard Home za cijelu kuću", "badge": "Info", "tone": "info", "infoOnly": true,
+      "link": "https://docs.pi-hole.net/main/basic-install/",
+      "what": "Najjače rješenje je blokirati praćenje na routeru ili zasebnom uređaju (Pi-hole, AdGuard Home). Tada vrijedi za sva računala, mobitele i televizore u kući. cleanWe ne mijenja router, ali tipkom ispod otvara vodič.",
+      "facts": [["Rizik", "Nema"], ["Potrebno", "Pristup routeru ili Raspberry Pi"]], "tech": [] },
+
+    { "id": "svc", "category": "perf", "title": "Servisi na ručno pokretanje", "sub": "Servisi koji ne trebaju raditi stalno pokreću se tek kad zatrebaju", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Servisi koji vam ne trebaju odmah pri pokretanju (Xbox, Karte, fax, izvještaji o greškama…) prebacuju se na ručno pokretanje. Windows ih i dalje pokreće kad ih neki program zatraži, ali se sustav brže diže i troši manje memorije.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da, vraća izvorne postavke"], ["Restart", "Potreban"]],
+      "tech": ["sc config <servis> start= demand", "MapsBroker, Fax, RetailDemo, WerSvc, Xbl*, XboxGipSvc…"],
+      "services": [
+        { "name": "MapsBroker", "startup": "Manual" }, { "name": "Fax", "startup": "Manual" }, { "name": "RetailDemo", "startup": "Manual" },
+        { "name": "WMPNetworkSvc", "startup": "Manual" }, { "name": "XblAuthManager", "startup": "Manual" }, { "name": "XblGameSave", "startup": "Manual" },
+        { "name": "XboxGipSvc", "startup": "Manual" }, { "name": "XboxNetApiSvc", "startup": "Manual" }, { "name": "WpcMonSvc", "startup": "Manual" },
+        { "name": "PhoneSvc", "startup": "Manual" }, { "name": "SEMgrSvc", "startup": "Manual" }, { "name": "TrkWks", "startup": "Manual" },
+        { "name": "wisvc", "startup": "Manual" }, { "name": "WerSvc", "startup": "Manual" }, { "name": "SharedAccess", "startup": "Manual" }
+      ] },
+
+    { "id": "power", "category": "perf", "title": "Plan napajanja: Visoke performanse", "sub": "Procesor ne usporava zbog štednje energije", "badge": "Oprez", "tone": "warn", "rec": false,
+      "what": "Uključuje plan napajanja Visoke performanse. Na stolnom računalu se isplati, a na laptopu baterija traje kraće. Poništavanjem se vraća prijašnji plan.",
+      "facts": [["Rizik", "Nizak (laptop: kraća baterija)"], ["Može se vratiti", "Da"], ["Restart", "Nije potreban"]],
+      "tech": ["powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"],
+      "special": "powerplan" },
+
+    { "id": "hiber", "category": "perf", "title": "Isključi hibernaciju", "sub": "Oslobađa nekoliko GB na disku C:", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Briše datoteku hiberfil.sys i gasi hibernaciju. Oslobađa otprilike onoliko prostora koliko imate RAM-a. Brzo pokretanje (Fast Startup) također se gasi, što često rješava probleme s driverima nakon gašenja računala.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Nije potreban"]],
+      "tech": ["powercfg /hibernate off"],
+      "commands": [ { "run": "powercfg /hibernate off", "undo": "powercfg /hibernate on" } ] },
+
+    { "id": "gamedvr", "category": "perf", "title": "Isključi Game DVR", "sub": "Snimanje igara u pozadini", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Gasi snimanje igara u pozadini, koje u igrama može smanjiti broj sličica u sekundi (FPS).",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Nije potreban"]],
+      "tech": ["GameDVR_Enabled = 0", "AllowGameDVR = 0", "AppCaptureEnabled = 0"],
+      "registry": [
+        { "path": "HKCU\\System\\GameConfigStore", "name": "GameDVR_Enabled", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "name": "AppCaptureEnabled", "value": 0 },
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR", "name": "AllowGameDVR", "value": 0 }
+      ] },
+
+    { "id": "sysmain", "category": "perf", "title": "Isključi SysMain", "sub": "Predučitavanje programa (Superfetch)", "badge": "Oprez", "tone": "warn", "rec": false,
+      "what": "Gasi servis koji programe unaprijed učitava u memoriju. Na SSD-u smanjuje rad diska, a na starom HDD-u programi se mogu otvarati sporije.",
+      "facts": [["Rizik", "Srednji na HDD-u"], ["Može se vratiti", "Da"], ["Restart", "Preporučen"]],
+      "tech": ["Servis SysMain → Onemogućen"],
+      "services": [ { "name": "SysMain", "startup": "Disabled" } ] },
+
+    { "id": "bgapps", "category": "perf", "title": "Isključi aplikacije u pozadini", "sub": "Store aplikacije ne rade kad su zatvorene", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Aplikacije iz Microsoft Storea više ne rade u pozadini kad su zatvorene. Štedi RAM i bateriju. Obavijesti nekih aplikacija (npr. Pošte) mogu kasniti.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Nije potreban"]],
+      "tech": ["HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "LetAppsRunInBackground = 2"],
+      "registry": [ { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "name": "LetAppsRunInBackground", "value": 2 } ] },
+
+    { "id": "memint", "category": "perf", "title": "Isključi Memory Integrity (VBS)", "sub": "Do nekoliko posto više FPS-a u igrama", "badge": "Rizično", "tone": "bad", "rec": false,
+      "what": "Isključuje zaštitu jezgre sustava temeljenu na virtualizaciji (Memory Integrity / HVCI). U nekim igrama to donosi nekoliko posto više performansi, ali računalo postaje ranjivije na zlonamjerne drivere. Preporučujemo samo za računala koja služe isključivo za igranje.",
+      "facts": [["Rizik", "Visok — slabija zaštita"], ["Može se vratiti", "Da"], ["Restart", "Potreban"]],
+      "tech": ["HKLM\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity", "Enabled = 0"],
+      "registry": [ { "path": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity", "name": "Enabled", "value": 0 } ] },
+
+    { "id": "p_win10", "category": "look", "title": "Izgled kao Windows 10", "sub": "Start lijevo, klasični desni klik, uređena traka", "badge": "Jednim klikom", "tone": "info",
+      "minBuild": 22000,
+      "preset": ["startleft", "classicmenu", "nowidgets", "searchicon", "taskview", "explorerpc", "showext"],
+      "what": "Odjednom označi sve promjene koje Windows 11 čine što sličnijim Windowsu 10: Start izbornik i ikone lijevo, stari desni klik bez „Prikaži više opcija“, traka bez widgeta i velike trake za pretragu te Explorer koji otvara „Ovo računalo“.",
+      "facts": [["Uključuje", "7 promjena"], ["Može se vratiti", "Da"], ["Restart", "Ponovno pokretanje Explorera"]],
+      "techLabel": "Uključene promjene",
+      "tech": ["Start izbornik lijevo", "Klasični desni klik", "Bez widgeta i Chata", "Pretraga kao ikona", "Bez gumba Prikaz zadataka", "Explorer otvara Ovo računalo", "Prikaži ekstenzije datoteka"] },
+
+    { "id": "p_maxui", "category": "look", "title": "Maksimalne performanse sučelja", "sub": "Bez prozirnosti, animacija i efekata", "badge": "Jednim klikom", "tone": "info",
+      "preset": ["notransp", "novfx", "noanim", "nosnap"],
+      "what": "Isključuje sve što grafički opterećuje sučelje: prozirnost, animacije, sjene i efekte prozora. Windows izgleda jednostavnije, ali reagira brže i manje opterećuje grafičku karticu i procesor, što se najviše osjeti na slabijim računalima.",
+      "facts": [["Uključuje", "4 promjene"], ["Može se vratiti", "Da"], ["Restart", "Odjava"]],
+      "techLabel": "Uključene promjene",
+      "tech": ["Isključi prozirnost", "Vizualni efekti: najbolje performanse", "Isključi animacije", "Isključi prijedloge rasporeda prozora"] },
+
+    { "id": "startleft", "category": "look", "title": "Start izbornik lijevo", "sub": "Gumb Start i ikone poravnate lijevo, kao u Windowsu 10", "badge": "Sigurno", "tone": "ok", "minBuild": 22000,
+      "what": "Premješta gumb Start i ikone na programskoj traci sa sredine na lijevu stranu.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"]], "tech": ["TaskbarAl = 0"],
+      "registry": [ { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "TaskbarAl", "value": 0 } ], "explorerRestart": true },
+
+    { "id": "classicmenu", "category": "look", "title": "Klasični desni klik", "sub": "Puni izbornik odmah, bez „Prikaži više opcija“", "badge": "Sigurno", "tone": "ok", "minBuild": 22000,
+      "what": "Vraća stari izbornik desnog klika iz Windowsa 10. Sve opcije (7-Zip, Notepad++, „Otvori s“…) vidljive su odmah, bez dodatnog klika na „Prikaži više opcija“.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Ponovno pokretanje Explorera"]],
+      "tech": ["HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32", "(Zadano) = \"\""],
+      "registry": [ { "path": "HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32", "name": "", "type": "String", "value": "" } ], "explorerRestart": true },
+
+    { "id": "nowidgets", "category": "look", "title": "Ukloni widgete i Chat s trake", "sub": "Vijesti, vrijeme i Teams ikona", "badge": "Sigurno", "tone": "ok", "minBuild": 22000,
+      "what": "Uklanja ikone widgeta i chata s programske trake. Widgeti više ne dohvaćaju vijesti u pozadini.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"]], "tech": ["AllowNewsAndInterests = 0", "ChatIcon = 3"],
+      "registry": [
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Dsh", "name": "AllowNewsAndInterests", "value": 0 },
+        { "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Chat", "name": "ChatIcon", "value": 3 }
+      ], "explorerRestart": true },
+
+    { "id": "searchicon", "category": "look", "title": "Pretraga kao ikona", "sub": "Umjesto velike trake za pretragu", "badge": "Sigurno", "tone": "ok",
+      "what": "Velika traka za pretragu na programskoj traci postaje mala ikona. Pretraga i dalje radi pritiskom tipke Windows i tipkanjem.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"]], "tech": ["SearchboxTaskbarMode = 1"],
+      "registry": [ { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "SearchboxTaskbarMode", "value": 1 } ], "explorerRestart": true },
+
+    { "id": "taskview", "category": "look", "title": "Ukloni gumb Prikaz zadataka", "sub": "Virtualne radne površine i dalje rade preko Win+Tab", "badge": "Sigurno", "tone": "ok",
+      "what": "Uklanja gumb Prikaz zadataka s programske trake. Prečac Win+Tab radi i dalje.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"]], "tech": ["ShowTaskViewButton = 0"],
+      "registry": [ { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ShowTaskViewButton", "value": 0 } ], "explorerRestart": true },
+
+    { "id": "explorerpc", "category": "look", "title": "Explorer otvara „Ovo računalo“", "sub": "Umjesto „Početne“ s nedavnim datotekama", "badge": "Sigurno", "tone": "ok",
+      "what": "File Explorer se otvara na prikazu diskova (Ovo računalo), kao u Windowsu 10, umjesto na „Početnoj“ s nedavnim datotekama i preporukama.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"]], "tech": ["LaunchTo = 1"],
+      "registry": [ { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "LaunchTo", "value": 1 } ] },
+
+    { "id": "showext", "category": "look", "title": "Prikaži ekstenzije datoteka", "sub": "npr. racun.pdf.exe umjesto racun.pdf", "badge": "Sigurno", "tone": "ok",
+      "what": "Prikazuje puni naziv datoteke s ekstenzijom. To je i sigurnosno korisno jer se lakše prepozna lažna datoteka poput „racun.pdf.exe“.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"]], "tech": ["HideFileExt = 0"],
+      "registry": [ { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "HideFileExt", "value": 0 } ], "explorerRestart": true },
+
+    { "id": "notransp", "category": "look", "title": "Isključi prozirnost", "sub": "Start, traka i prozori bez zamućenja", "badge": "Sigurno", "tone": "ok",
+      "what": "Isključuje prozirne i zamućene površine (Mica / Acrylic). Grafička kartica ima manje posla pri svakom crtanju sučelja.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"]], "tech": ["EnableTransparency = 0"],
+      "registry": [ { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "EnableTransparency", "value": 0 } ] },
+
+    { "id": "novfx", "category": "look", "title": "Vizualni efekti: najbolje performanse", "sub": "Sjene, glatki prijelazi, prikaz sadržaja pri povlačenju", "badge": "Sigurno", "tone": "ok",
+      "what": "Postavlja vizualne efekte na najbolje performanse, ali zadržava glatke rubove fontova i sličice slika, da sučelje ne izgleda ružno.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Odjava"]],
+      "tech": ["VisualFXSetting = 3 (prilagođeno)", "UserPreferencesMask = 90 12 03 80 10 00 00 00", "FontSmoothing = 2 (ostaje uključeno)"],
+      "registry": [
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects", "name": "VisualFXSetting", "value": 3 },
+        { "path": "HKCU\\Control Panel\\Desktop", "name": "UserPreferencesMask", "type": "Binary", "value": "90 12 03 80 10 00 00 00" },
+        { "path": "HKCU\\Control Panel\\Desktop", "name": "FontSmoothing", "type": "String", "value": "2" },
+        { "path": "HKCU\\Control Panel\\Desktop", "name": "DragFullWindows", "type": "String", "value": "0" },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ListviewShadow", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ListviewAlphaSelect", "value": 0 },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\DWM", "name": "EnableAeroPeek", "value": 0 }
+      ], "explorerRestart": true },
+
+    { "id": "noanim", "category": "look", "title": "Isključi animacije", "sub": "Otvaranje, zatvaranje i smanjivanje prozora", "badge": "Sigurno", "tone": "ok",
+      "what": "Prozori se otvaraju i zatvaraju odmah, bez animacije. Sučelje djeluje brže.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"], ["Restart", "Odjava"]], "tech": ["MinAnimate = 0", "TaskbarAnimations = 0"],
+      "registry": [
+        { "path": "HKCU\\Control Panel\\Desktop\\WindowMetrics", "name": "MinAnimate", "type": "String", "value": "0" },
+        { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "TaskbarAnimations", "value": 0 }
+      ], "explorerRestart": true },
+
+    { "id": "nosnap", "category": "look", "title": "Isključi prijedloge rasporeda prozora", "sub": "Skočni izbornik pri prelasku preko gumba za uvećanje", "badge": "Sigurno", "tone": "ok", "minBuild": 22000,
+      "what": "Isključuje skočni izbornik za raspored prozora. Povlačenje prozora na rub zaslona i dalje radi.",
+      "facts": [["Rizik", "Nizak"], ["Može se vratiti", "Da"]], "tech": ["EnableSnapAssistFlyout = 0"],
+      "registry": [ { "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "EnableSnapAssistFlyout", "value": 0 } ] },
+
+    { "id": "temp", "category": "system", "title": "Očisti privremene datoteke", "sub": "Temp mape i čišćenje diska", "badge": "Sigurno", "tone": "ok", "rec": true,
+      "what": "Briše privremene datoteke koje programi i Windows ostavljaju za sobom. Ne dira vaše dokumente. Datoteke koje su trenutno u upotrebi preskaču se.",
+      "facts": [["Rizik", "Nizak"], ["Oslobađa", "Obično 1–5 GB"], ["Može se vratiti", "Ne (brišu se samo privremene datoteke)"]],
+      "tech": ["%TEMP%, C:\\Windows\\Temp", "cleanmgr /autoclean"],
+      "special": "temp", "notReversible": "Obrisane privremene datoteke ne mogu se vratiti (nisu potrebne)." },
+
+    { "id": "sfc", "category": "system", "title": "Provjera sistemskih datoteka (SFC)", "sub": "Traži i popravlja oštećene datoteke Windowsa", "badge": "Sigurno", "tone": "ok",
+      "what": "Provjerava sve zaštićene datoteke Windowsa i zamjenjuje oštećene ispravnima. Traje 5–15 minuta.",
+      "facts": [["Rizik", "Nizak"], ["Trajanje", "5–15 min"]], "tech": ["sfc /scannow"],
+      "commands": [ { "run": "sfc /scannow" } ], "notReversible": "Popravak sistemskih datoteka nije potrebno poništavati." },
+
+    { "id": "dism", "category": "system", "title": "Popravak Windows slike (DISM)", "sub": "Dublji popravak kad SFC ne pomogne", "badge": "Sigurno", "tone": "ok",
+      "what": "Popravlja sliku sustava preuzimanjem ispravnih datoteka s Windows Updatea. Potrebna je internetska veza.",
+      "facts": [["Rizik", "Nizak"], ["Trajanje", "10–30 min"]], "tech": ["DISM /Online /Cleanup-Image /RestoreHealth"],
+      "commands": [ { "run": "DISM /Online /Cleanup-Image /RestoreHealth" } ], "notReversible": "Popravak slike sustava nije potrebno poništavati." },
+
+    { "id": "wu", "category": "system", "title": "Očisti predmemoriju Windows Updatea", "sub": "Kad ažuriranja zapnu ili javljaju grešku", "badge": "Sigurno", "tone": "ok",
+      "what": "Zaustavlja Windows Update, briše preuzete datoteke ažuriranja i ponovno ga pokreće. Pomaže kad ažuriranje stalno ne uspijeva.",
+      "facts": [["Rizik", "Nizak"], ["Restart", "Nije potreban"]],
+      "tech": ["net stop wuauserv & net stop bits", "C:\\Windows\\SoftwareDistribution\\Download", "net start wuauserv & net start bits"],
+      "commands": [ { "run": "net stop wuauserv & net stop bits & rd /s /q \"%SystemRoot%\\SoftwareDistribution\\Download\" & net start bits & net start wuauserv" } ],
+      "notReversible": "Obrisana predmemorija ažuriranja ponovno se preuzima po potrebi." },
+
+    { "id": "dns", "category": "system", "title": "Isprazni DNS predmemoriju", "sub": "Kad se neke stranice ne otvaraju", "badge": "Sigurno", "tone": "ok",
+      "what": "Briše zapamćene adrese web stranica. Pomaže kad se pojedina stranica ne otvara iako internet radi.",
+      "facts": [["Rizik", "Nizak"], ["Trajanje", "Trenutno"]], "tech": ["ipconfig /flushdns"],
+      "commands": [ { "run": "ipconfig /flushdns" } ] },
+
+    { "id": "guard", "category": "system", "title": "Čuvar postavki", "sub": "Nakon velikog ažuriranja provjeri jesu li promjene ostale", "badge": "Preporučeno", "tone": "ok", "rec": true,
+      "what": "Velika ažuriranja Windowsa često vrate dio postavki na tvorničke. Čuvar se pokreće pri prijavi i provjerava vaše promjene. Ako je Windows nešto vratio, otvara cleanWe i nudi da ih ponovno primijenite jednim klikom. Ništa ne mijenja bez pitanja.",
+      "facts": [["Rizik", "Nizak"], ["Pokreće se", "Pri prijavi (2 minute nakon)"], ["Može se isključiti", "Da, poništavanjem"]],
+      "tech": ["Zakazani zadatak: \\cleanWe\\Guard", "cleanWe.exe --guard"],
+      "special": "guard" }
+  ]
+}

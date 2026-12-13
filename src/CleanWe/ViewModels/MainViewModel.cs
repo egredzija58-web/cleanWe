@@ -1,0 +1,681 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Windows;
+using CleanWe.Core;
+using CleanWe.Providers;
+
+namespace CleanWe.ViewModels;
+
+public sealed class NavGroup
+{
+    public string Name { get; init; }
+    public List<CategoryViewModel> Categories { get; init; }
+}
+
+public sealed class ConfirmGroup
+{
+    public string Name { get; init; }
+    public List<ConfirmLine> Lines { get; init; }
+}
+
+public sealed class ConfirmLine
+{
+    public string Title { get; init; }
+    public bool NoUndo { get; init; }
+}
+
+public sealed class MainViewModel : ObservableObject
+{
+    private static readonly string[] GroupOrder = { "Čišćenje", "Privatnost", "Sustav", "Programi", "Sigurnost" };
+    private static readonly HashSet<string> Dynamic = new() { "startup", "uninstall", "drivers", "apppower", "check" };
+
+    public ObservableCollection<NavGroup> NavGroups { get; } = new();
+    public CategoryViewModel SettingsCategory { get; }
+    private readonly CategoryViewModel _sessionsCategory;
+    private readonly List<CategoryViewModel> _all = new();
+
+    public ObservableCollection<ItemViewModel> Items { get; } = new();
+    public ObservableCollection<SessionViewModel> Sessions { get; } = new();
+    public ObservableCollection<string> BusyLog { get; } = new();
+
+    public string EditionText { get; } = WinInfo.EditionName;
+
+    public MainViewModel()
+    {
+        var providers = new List<ICategoryProvider>();
+        providers.AddRange(TweakProvider.File.Categories.Select(c => new TweakProvider(c)));
+        providers.Add(new UninstallProvider());
+        providers.Add(new StartupProvider());
+        providers.Add(new DriverProvider());
+        providers.Add(new ChecksProvider());
+        providers.Add(new InstallProvider());
+        providers.Add(new AppPowerProvider());
+
+        foreach (var p in providers)
+            _all.Add(new CategoryViewModel { Provider = p, Id = p.Id, Name = p.Name, Group = p.Group, Icon = p.Icon, Description = p.Description });
+
+        _sessionsCategory = new CategoryViewModel
+        {
+            Id = "sessions", Name = "Sesije i vraćanje", Group = "Sigurnost", IsSessions = true,
+            Icon = "M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2",
+            Description = "Svaki put kad kliknete Primijeni, cleanWe sve promjene zapiše kao jednu sesiju. Ovdje ih možete poništiti. Možete i ručno napraviti točku vraćanja sustava."
+        };
+        _all.Add(_sessionsCategory);
+
+        SettingsCategory = new CategoryViewModel
+        {
+            Id = "settings", Name = "Postavke", Group = "", IsSettings = true,
+            Icon = "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1l2.1-2.1M17 7l2.1-2.1",
+            Description = "Postavke programa cleanWe. Promjene se primjenjuju odmah, bez tipke Primijeni."
+        };
+
+        var order = new[] { "debloat", "uninstall", "startup", "privacy", "network", "perf", "look", "drivers", "system", "check", "apps", "apppower", "sessions" };
+        foreach (var g in GroupOrder)
+            NavGroups.Add(new NavGroup { Name = g, Categories = _all.Where(c => c.Group == g).OrderBy(c => Array.IndexOf(order, c.Id)).ToList() });
+
+        Select(_all.First(c => c.Id == "debloat"));
+    }
+
+    // ───────────── Odabir kategorije i stavke ─────────────
+
+    private CategoryViewModel _current;
+    public CategoryViewModel Current { get => _current; private set { Set(ref _current, value); RaiseHeader(); } }
+
+    private bool _loading;
+    public bool IsLoading { get => _loading; set => Set(ref _loading, value); }
+
+    public RelayCommand SelectCategoryCommand => new(p => Select((CategoryViewModel)p));
+    public RelayCommand ToggleItemCommand => new(p => Toggle((ItemViewModel)p));
+    public RelayCommand PickChoiceCommand => new(p => PickChoice((ChoiceViewModel)p));
+    public RelayCommand PickSessionCommand => new(p => PickSession((SessionViewModel)p));
+
+    public async void Select(CategoryViewModel cat)
+    {
+        foreach (var c in _all.Append(SettingsCategory)) c.IsSelected = c == cat;
+        Current = cat;
+        Items.Clear();
+        Sessions.Clear();
+        Info = null;
+
+        if (cat.IsSessions) { await LoadSessionsAsync(); return; }
+        if (cat.IsSettings) { cat.Items ??= BuildSettings(cat); }
+
+        if (!cat.Loaded)
+        {
+            IsLoading = true;
+            try
+            {
+                var models = await cat.Provider.LoadAsync();
+                cat.Items = models.Select(m => new ItemViewModel(m, cat)).ToList();
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Load " + cat.Id, ex);
+                cat.Items = new();
+                ShowToast("Greška pri učitavanju: " + ex.Message);
+            }
+            finally { IsLoading = false; }
+        }
+        if (Current != cat) return;
+        foreach (var i in cat.Items) Items.Add(i);
+        RaiseHeader();
+        if (Items.Count > 0) Focus(Items[0]);
+    }
+
+    private void Toggle(ItemViewModel item)
+    {
+        if (item.Model.InfoOnly || item.Category.IsSettings) { Focus(item); return; }
+        if (item.IsPreset)
+        {
+            var members = item.Category.Items.Where(i => item.Model.Preset.Contains(i.Id)).ToList();
+            var on = !members.All(m => m.IsChecked);
+            foreach (var m in members) m.IsChecked = on;
+            item.IsChecked = on;
+        }
+        else
+        {
+            item.IsChecked = !item.IsChecked;
+            foreach (var p in item.Category.Items.Where(p => p.IsPreset))
+                p.IsChecked = item.Category.Items.Where(i => p.Model.Preset.Contains(i.Id)).All(i => i.IsChecked);
+        }
+        Focus(item);
+        UpdateTotals();
+    }
+
+    private ItemViewModel _focused;
+    private async void Focus(ItemViewModel item)
+    {
+        if (_focused != null) _focused.IsFocused = false;
+        _focused = item;
+        item.IsFocused = true;
+        BuildInfo(item);
+
+        if (item.Model.LazyChoices && !item.ChoicesRequested)
+        {
+            item.ChoicesRequested = true;
+            item.ChoicesLoading = true;
+            BuildInfo(item);
+            try { item.SetChoices(await item.Category.Provider.LoadChoicesAsync(item.Model)); }
+            catch (Exception ex) { Log.Error("LoadChoices", ex); item.SetChoices(new()); }
+            finally { item.ChoicesLoading = false; }
+            if (_focused == item) BuildInfo(item);
+        }
+    }
+
+    private void PickChoice(ChoiceViewModel c)
+    {
+        var item = _focused;
+        if (item?.Choices == null || !item.Choices.Contains(c)) return;
+        item.Select(c);
+        if (item.Category.IsSettings) { ApplySetting(item.Id, c.Model.Id); item.Badge = c.Label; }
+        else if (!item.IsChecked) { item.IsChecked = true; UpdateTotals(); }
+    }
+
+    private void BuildInfo(ItemViewModel item)
+    {
+        var m = item.Model;
+        Info = new InfoViewModel
+        {
+            Head = item.Category.IsSettings ? "O ovoj postavci" : "Što ova promjena radi",
+            Title = m.Title, Badge = item.Category.IsSettings ? null : m.Badge, Tone = m.Tone, What = m.What,
+            Facts = m.Facts.Where(f => f.Length >= 2).Select(f => new FactViewModel { K = f[0], V = f[1] }).ToList(),
+            ChoiceLabel = item.ChoicesLoading ? "Tražim verzije drivera…" : item.HasChoices ? m.ChoiceLabel : m.LazyChoices ? "Nije pronađena nijedna verzija" : m.ChoiceLabel,
+            Item = item,
+            HistoryLabel = m.HistoryLabel,
+            History = (m.History ?? new()).Select(h => new HistoryViewModel { Title = h.Title, Detail = h.Detail, Status = h.Status, Tone = h.Tone }).ToList(),
+            TechLabel = m.TechLabel ?? "Tehnički detalji",
+            Tech = m.Tech.Where(t => !string.IsNullOrEmpty(t)).ToList(),
+            Link = m.Link
+        };
+    }
+
+    private InfoViewModel _info;
+    public InfoViewModel Info { get => _info; set => Set(ref _info, value); }
+
+    public RelayCommand OpenLinkCommand => new(() => { if (Info?.Link != null) Proc.OpenUrl(Info.Link); });
+
+    // ───────────── Zaglavlje srednjeg stupca ─────────────
+
+    public string CatName => Current?.Name;
+    public string CatDesc => Current?.Description;
+    public bool IsNormal => Current != null && !Current.IsSessions && !Current.IsSettings;
+    public bool IsSessionsView => Current?.IsSessions == true;
+    public bool IsDrivers => Current?.Id == "drivers";
+    public bool IsAppPower => Current?.Id == "apppower";
+    public string CatCountText
+    {
+        get
+        {
+            if (Current?.Items == null) return "";
+            var real = Current.Items.Where(i => !i.IsPreset && i.HasBox).ToList();
+            return $"{real.Count(i => i.IsChecked)} od {real.Count} odabrano";
+        }
+    }
+
+    private void RaiseHeader()
+    {
+        foreach (var n in new[] { nameof(CatName), nameof(CatDesc), nameof(IsNormal), nameof(IsSessionsView), nameof(IsDrivers), nameof(IsAppPower), nameof(CatCountText),
+                                  nameof(DriverSourceCatalog), nameof(DriverSourceLocal), nameof(LocalFolderText), nameof(ShowAllDevices), nameof(FooterText), nameof(ApplyLabel), nameof(ApplyEnabled) })
+            Raise(n);
+    }
+
+    public RelayCommand SelectRecommendedCommand => new(() =>
+    {
+        if (Current?.Items == null) return;
+        foreach (var i in Current.Items.Where(i => i.Model.Rec && i.HasBox && !i.IsPreset)) i.IsChecked = true;
+        UpdateTotals();
+    });
+
+    public RelayCommand ClearCategoryCommand => new(() =>
+    {
+        if (Current?.Items == null) return;
+        foreach (var i in Current.Items) i.IsChecked = false;
+        UpdateTotals();
+    });
+
+    public string RecommendedLabel => IsDrivers ? "Odaberi uređaje s problemom" : "Odaberi preporučeno";
+
+    // Driveri
+    public bool DriverSourceCatalog => AppSettings.Current.DriverSource != "local";
+    public bool DriverSourceLocal => AppSettings.Current.DriverSource == "local";
+    public string LocalFolderText => string.IsNullOrEmpty(AppSettings.Current.LocalDriverFolder) ? "Mapa nije odabrana" : AppSettings.Current.LocalDriverFolder;
+    public bool ShowAllDevices
+    {
+        get => AppSettings.Current.ShowAllDevices;
+        set { AppSettings.Current.ShowAllDevices = value; AppSettings.Save(); Reload(Current); }
+    }
+    public RelayCommand SourceCatalogCommand => new(() => SetDriverSource("catalog"));
+    public RelayCommand SourceLocalCommand => new(() => SetDriverSource("local"));
+    public RelayCommand ChooseFolderCommand => new(() =>
+    {
+        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Odaberite mapu s driverima" };
+        if (dlg.ShowDialog() == true)
+        {
+            AppSettings.Current.LocalDriverFolder = dlg.FolderName;
+            AppSettings.Save();
+            SetDriverSource("local");
+        }
+    });
+    private void SetDriverSource(string s)
+    {
+        AppSettings.Current.DriverSource = s;
+        AppSettings.Save();
+        if (Current?.Items != null) foreach (var i in Current.Items) i.ChoicesRequested = false;
+        RaiseHeader();
+        if (_focused != null && Current?.Id == "drivers") Focus(_focused);
+    }
+    public RelayCommand RefreshCommand => new(() => Reload(Current));
+
+    public RelayCommand AddProgramCommand => new(() =>
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Programi (*.exe)|*.exe", Title = "Odaberite program ili igru" };
+        if (dlg.ShowDialog() == true)
+        {
+            AppPowerProvider.AddProgram(dlg.FileName);
+            Reload(Current);
+        }
+    });
+
+    private void Reload(CategoryViewModel cat)
+    {
+        if (cat == null || cat.IsSettings) return;
+        cat.Items = null;
+        Select(cat);
+    }
+
+    // ───────────── Brojanje i tipka Primijeni ─────────────
+
+    private int _total;
+    private void UpdateTotals()
+    {
+        _total = 0;
+        foreach (var c in _all.Where(c => c.Items != null))
+        {
+            c.Count = c.Items.Count(i => i.IsChecked && !i.IsPreset);
+            _total += c.Count;
+        }
+        Raise(nameof(CatCountText)); Raise(nameof(FooterText)); Raise(nameof(ApplyLabel)); Raise(nameof(ApplyEnabled));
+    }
+
+    public string FooterText
+    {
+        get
+        {
+            if (IsSessionsView)
+            {
+                var n = Sessions.Count(s => s.WillUndo);
+                var ch = Sessions.Where(s => s.WillUndo).Sum(s => s.Session.Changes.Count);
+                return n == 0 ? "Odaberite sesiju u srednjem stupcu" : $"Poništit će se sesije 1–{n} ({ch} {Text.Promjena(ch)})";
+            }
+            var cats = _all.Count(c => c.Count > 0);
+            return _total == 0 ? "Ništa nije odabrano" : $"Ukupno odabrano: {_total} u {cats} {(cats == 1 ? "kategoriji" : cats <= 4 ? "kategorije" : "kategorija")}";
+        }
+    }
+
+    public string ApplyLabel
+    {
+        get
+        {
+            if (IsSessionsView)
+            {
+                var n = Sessions.Count(s => s.WillUndo);
+                return n == 0 ? "Poništi" : $"Poništi {n} {Text.Sesija(n)}";
+            }
+            return _total == 0 ? "Primijeni" : $"Primijeni ({_total})";
+        }
+    }
+
+    public bool ApplyEnabled => IsSessionsView ? Sessions.Any(s => s.WillUndo) : _total > 0;
+
+    public RelayCommand ApplyCommand => new(() =>
+    {
+        if (IsSessionsView) OpenUndo(); else OpenConfirm();
+    });
+
+    // ───────────── Prozorčić za potvrdu ─────────────
+
+    private bool _confirmOpen;
+    public bool IsConfirmOpen { get => _confirmOpen; set => Set(ref _confirmOpen, value); }
+    public List<ConfirmGroup> ConfirmGroups { get; private set; } = new();
+    public string ConfirmSub { get; private set; }
+
+    private bool _rp = true;
+    public bool CreateRestorePoint { get => _rp; set => Set(ref _rp, value); }
+    public bool ShowRestorePointOption => AppSettings.Current.AutoRestorePoint == "ask";
+
+    private void OpenConfirm()
+    {
+        if (_total == 0) return;
+        ConfirmGroups = _all.Where(c => c.Items != null && c.Count > 0).Select(c => new ConfirmGroup
+        {
+            Name = c.Name,
+            Lines = c.Items.Where(i => i.IsChecked && !i.IsPreset).Select(i => new ConfirmLine { Title = i.Title + (i.SelectedChoice != null ? " — " + i.SelectedChoice.Label : "") }).ToList()
+        }).ToList();
+        ConfirmSub = $"Odabrali ste {_total} {Text.PromjenuAcc(_total)}. Provjerite popis prije primjene.";
+        CreateRestorePoint = AppSettings.Current.AutoRestorePoint != "never";
+        Raise(nameof(ConfirmGroups)); Raise(nameof(ConfirmSub)); Raise(nameof(ShowRestorePointOption));
+        IsConfirmOpen = true;
+    }
+
+    public RelayCommand CloseDialogsCommand => new(() => { IsConfirmOpen = false; IsUndoOpen = false; });
+
+    public RelayCommand ConfirmApplyCommand => new(async () =>
+    {
+        IsConfirmOpen = false;
+        await RunApplyAsync();
+    });
+
+    // ───────────── Primjena ─────────────
+
+    private bool _busy;
+    public bool IsBusy { get => _busy; set => Set(ref _busy, value); }
+    private bool _busyDone;
+    public bool BusyDone { get => _busyDone; set => Set(ref _busyDone, value); }
+    private string _busyTitle;
+    public string BusyTitle { get => _busyTitle; set => Set(ref _busyTitle, value); }
+    public RelayCommand CloseBusyCommand => new(() => { IsBusy = false; });
+
+    private void Say(string line)
+    {
+        Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            BusyLog.Add(line);
+            while (BusyLog.Count > 400) BusyLog.RemoveAt(0);
+        });
+        Log.Write(line);
+    }
+
+    private async Task RunApplyAsync()
+    {
+        BusyLog.Clear();
+        BusyDone = false;
+        BusyTitle = "Primjenjujem promjene…";
+        IsBusy = true;
+
+        var session = new Session();
+        var restart = false;
+        var selected = _all.Where(c => c.Items != null && c.Provider != null)
+            .SelectMany(c => c.Items.Where(i => i.IsChecked && !i.IsPreset)).ToList();
+
+        await Task.Run(async () =>
+        {
+            var wantRp = AppSettings.Current.AutoRestorePoint == "always" || (AppSettings.Current.AutoRestorePoint == "ask" && CreateRestorePoint);
+            if (wantRp) session.RestorePoint = await RestorePoints.CreateAsync($"cleanWe {DateTime.Now:dd.MM.yyyy HH:mm}", Say);
+
+            foreach (var item in selected)
+            {
+                var choice = item.SelectedChoice?.Model;
+                var change = new SessionChange
+                {
+                    Category = item.Category.Name, ItemId = item.Id,
+                    Title = item.Title + (choice != null ? " → " + choice.Label : "")
+                };
+                var rec = new Recorder(change, Say);
+                Say("▸ " + change.Title);
+                try
+                {
+                    await item.Category.Provider.ApplyAsync(item.Model, choice, rec);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Apply " + item.Id, ex);
+                    Say("  ⚠ Greška: " + ex.Message);
+                }
+                if (rec.NeedsExplorerRestart) restart = true;
+                session.Changes.Add(change);
+            }
+
+            if (session.Changes.Count > 0) SessionStore.Save(session);
+
+            if (restart)
+            {
+                Say("Ponovno pokrećem Explorer…");
+                await Proc.CmdAsync("taskkill /f /im explorer.exe", 30);
+                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = true });
+            }
+        });
+
+        Say($"Gotovo. Promjene su zapisane kao nova sesija ({session.Changes.Count} {Text.Promjena(session.Changes.Count)}).");
+        BusyTitle = "Gotovo";
+        BusyDone = true;
+
+        foreach (var i in selected) i.IsChecked = false;
+        foreach (var c in _all.Where(c => c.Items != null))
+            foreach (var p in c.Items.Where(p => p.IsPreset)) p.IsChecked = false;
+        foreach (var c in _all.Where(c => Dynamic.Contains(c.Id))) c.Items = null;
+        UpdateTotals();
+        ShowToast($"Gotovo! Primijenjeno: {session.Changes.Count} {Text.Promjena(session.Changes.Count)}. Zapisano kao nova sesija.");
+        if (Current != null && (Dynamic.Contains(Current.Id) || Current.IsSessions)) Select(Current);
+    }
+
+    // ───────────── Sesije ─────────────
+
+    private string _rpLast = "Učitavam…";
+    public string RestorePointText { get => _rpLast; set => Set(ref _rpLast, value); }
+
+    private async Task LoadSessionsAsync()
+    {
+        IsLoading = true;
+        var list = await Task.Run(SessionStore.LoadActive);
+        IsLoading = false;
+        Sessions.Clear();
+        for (int i = 0; i < list.Count; i++) Sessions.Add(new SessionViewModel(list[i], i + 1));
+        RaiseHeader();
+        if (Sessions.Count > 0) FocusSession(Sessions[0]);
+        else Info = new InfoViewModel { Head = "Detalji sesije", Title = "Još nema sesija", What = "Kad prvi put primijenite promjene, ovdje će se pojaviti sesija koju možete poništiti." };
+        var last = await RestorePoints.LastAsync();
+        RestorePointText = last.HasValue ? "Zadnja: " + Text.DateTimeText(last.Value) : "Još nema točke vraćanja";
+    }
+
+    private void PickSession(SessionViewModel s)
+    {
+        var current = Sessions.Count(x => x.WillUndo);
+        var n = current == s.Number ? s.Number - 1 : s.Number;
+        foreach (var x in Sessions) x.WillUndo = x.Number <= n;
+        FocusSession(s);
+        RaiseHeader();
+    }
+
+    private void FocusSession(SessionViewModel s)
+    {
+        foreach (var x in Sessions) x.IsFocused = x == s;
+        var se = s.Session;
+        Info = new InfoViewModel
+        {
+            Head = "Detalji sesije",
+            Title = $"Sesija {s.Number}",
+            Badge = s.WillUndo ? "Bit će poništeno" : s.Number == 1 ? "Najnovija" : "Ostaje",
+            Tone = s.WillUndo ? "bad" : "info",
+            What = $"{Text.DateTimeText(se.When)}. U ovoj sesiji primijenjeno je {se.Changes.Count} {Text.Promjena(se.Changes.Count)}. " +
+                   (se.RestorePoint ? "Prije nje napravljena je točka vraćanja sustava." : "Prije nje nije napravljena točka vraćanja."),
+            Facts = new()
+            {
+                new FactViewModel { K = "Promjena", V = se.Changes.Count.ToString() },
+                new FactViewModel { K = "Kategorije", V = string.Join(", ", se.Changes.Select(c => c.Category).Distinct()) },
+                new FactViewModel { K = "Točka vraćanja", V = se.RestorePoint ? "Da" : "Ne" }
+            },
+            HistoryLabel = "Promjene u ovoj sesiji",
+            History = se.Changes.Select(c => new HistoryViewModel { Title = c.Title, Detail = c.Category, Status = c.Reversible ? "Vraća se" : "Ne može se vratiti", Tone = c.Reversible ? "ok" : "bad" }).ToList()
+        };
+    }
+
+    public RelayCommand MakeRestorePointCommand => new(async () =>
+    {
+        BusyLog.Clear(); BusyDone = false; BusyTitle = "Točka vraćanja"; IsBusy = true;
+        var ok = await RestorePoints.CreateAsync($"cleanWe (ručno) {DateTime.Now:dd.MM.yyyy HH:mm}", Say);
+        BusyTitle = ok ? "Točka vraćanja je napravljena" : "Točka vraćanja nije napravljena";
+        BusyDone = true;
+        if (ok) RestorePointText = "Zadnja: " + Text.DateTimeText(DateTime.Now);
+    });
+
+    private bool _undoOpen;
+    public bool IsUndoOpen { get => _undoOpen; set => Set(ref _undoOpen, value); }
+    public string UndoTitle { get; private set; }
+    public List<ConfirmGroup> UndoGroups { get; private set; } = new();
+
+    private void OpenUndo()
+    {
+        var list = Sessions.Where(s => s.WillUndo).ToList();
+        if (list.Count == 0) return;
+        UndoTitle = $"Poništiti {list.Count} {Text.Sesija(list.Count)}?";
+        UndoGroups = list.Select(s => new ConfirmGroup
+        {
+            Name = $"Sesija {s.Number} · {Text.DateTimeText(s.Session.When)}",
+            Lines = s.Session.Changes.Select(c => new ConfirmLine { Title = c.Title, NoUndo = !c.Reversible }).ToList()
+        }).ToList();
+        CreateRestorePoint = AppSettings.Current.AutoRestorePoint != "never";
+        Raise(nameof(UndoTitle)); Raise(nameof(UndoGroups));
+        IsUndoOpen = true;
+    }
+
+    public RelayCommand ConfirmUndoCommand => new(async () =>
+    {
+        IsUndoOpen = false;
+        var list = Sessions.Where(s => s.WillUndo).OrderBy(s => s.Number).ToList(); // 1 = najnovija → prva
+        BusyLog.Clear(); BusyDone = false; BusyTitle = "Poništavam sesije…"; IsBusy = true;
+        var restart = false;
+        await Task.Run(async () =>
+        {
+            if (CreateRestorePoint) await RestorePoints.CreateAsync($"cleanWe prije poništavanja {DateTime.Now:dd.MM.yyyy HH:mm}", Say);
+            foreach (var s in list)
+            {
+                Say($"▸ Sesija {s.Number} ({Text.DateTimeText(s.Session.When)})");
+                await UndoEngine.UndoAsync(s.Session, Say);
+                if (s.Session.Changes.Any(c => c.Category == "Izgled")) restart = true;
+            }
+            if (restart)
+            {
+                await Proc.CmdAsync("taskkill /f /im explorer.exe", 30);
+                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = true });
+            }
+        });
+        var ch = list.Sum(s => s.Session.Changes.Count);
+        Say("Gotovo.");
+        BusyTitle = "Gotovo"; BusyDone = true;
+        foreach (var c in _all.Where(c => Dynamic.Contains(c.Id))) c.Items = null;
+        ShowToast($"Poništeno: {list.Count} {Text.Sesija(list.Count).Replace("sesiju", "sesija")} ({ch} {Text.Promjena(ch)}).");
+        Select(_sessionsCategory);
+    });
+
+    // ───────────── Postavke ─────────────
+
+    private List<ItemViewModel> BuildSettings(CategoryViewModel cat)
+    {
+        var s = AppSettings.Current;
+        ItemModel Mk(string id, string title, string sub, string what, string label, string current, params (string id, string label, string sub)[] opts)
+        {
+            var m = new ItemModel
+            {
+                Id = id, Title = title, Sub = sub, What = what, ChoiceLabel = label, DefaultChoice = current, Tone = "info",
+                Choices = opts.Select(o => new ChoiceModel { Id = o.id, Label = o.label, Sub = o.sub }).ToList(),
+                Facts = new() { new[] { "Primjena", "Odmah" } }
+            };
+            m.Badge = m.Choices.FirstOrDefault(c => c.Id == current)?.Label;
+            return m;
+        }
+        var list = new List<ItemModel>
+        {
+            Mk("theme", "Tema", "Svijetla, tamna ili prema postavci Windowsa",
+               "Odaberite izgled cleanWea. „Prati Windows” automatski koristi svijetlu ili tamnu temu, ovisno o tome što je postavljeno u Windowsu (Postavke → Personalizacija → Boje).",
+               "Tema", s.Theme, ("system", "Prati Windows", "Mijenja se zajedno s temom Windowsa."), ("light", "Svijetla", "Svijetle površine, tamni tekst."), ("dark", "Tamna", "Tamne površine, ugodnije navečer.")),
+            Mk("scale", "Veličina sučelja", "Skaliranje teksta i elemenata",
+               "Povećava ili smanjuje cijelo sučelje. „Automatski” prati skaliranje zaslona u Windowsu (npr. 125 % na laptopima), pa je tekst oštar i jednake veličine kao u ostalim programima.",
+               "Veličina", s.Scale, ("auto", "Automatski (prema Windowsu)", "Prati skaliranje zaslona u Windowsu."), ("100", "100 %", "Standardno."), ("125", "125 %", "Veći tekst i tipke."), ("150", "150 %", "Najveće, za slabiji vid ili velike zaslone.")),
+            Mk("accent", "Boja naglaska", "Boja tipki, kvačica i oznaka", "Boja kojom su istaknute tipke, kvačice i odabrane opcije.",
+               "Boja", s.Accent, ("#E95420", "Narančasta (Ubuntu)", "Zadano."), ("#3584E4", "Plava", null), ("#2190A4", "Zelenoplava", null), ("#7764D8", "Ljubičasta", null)),
+            Mk("autorp", "Točka vraćanja prije primjene", "Automatska zaštita prije svake promjene",
+               "Određuje hoće li cleanWe prije svake primjene napraviti točku vraćanja sustava. Windows inače dopušta najviše jednu točku u 24 sata, pa cleanWe to ograničenje privremeno zaobilazi.",
+               "Točka vraćanja", s.AutoRestorePoint, ("ask", "Pitaj svaki put", "Kvačica u prozorčiću za potvrdu, uključena po zadanom."), ("always", "Uvijek", "Bez pitanja, prije svake primjene."), ("never", "Nikad", "Nije preporučeno.")),
+            Mk("upd", "Ažuriranja cleanWea", "Provjera novih verzija na GitHubu",
+               $"cleanWe provjerava postoji li nova verzija na GitHubu ({Updater.Repo}). Ništa se ne instalira bez vašeg pristanka. Trenutna verzija: {Updater.Current.ToString(3)}.",
+               "Provjera", s.Updates, ("start", "Pri svakom pokretanju", null), ("week", "Jednom tjedno", null), ("never", "Nikad", null))
+        };
+        return list.Select(m => new ItemViewModel(m, cat)).ToList();
+    }
+
+    private void ApplySetting(string id, string value)
+    {
+        var s = AppSettings.Current;
+        switch (id)
+        {
+            case "theme": s.Theme = value; break;
+            case "scale": s.Scale = value; break;
+            case "accent": s.Accent = value; break;
+            case "autorp": s.AutoRestorePoint = value; break;
+            case "upd": s.Updates = value; break;
+        }
+        AppSettings.Save();
+        App.ApplyAppearance();
+        Raise(nameof(Zoom));
+        RefreshTones();
+    }
+
+    public double Zoom => AppSettings.Current.Scale switch { "125" => 1.25, "150" => 1.5, _ => 1.0 };
+
+    public void RefreshTones()
+    {
+        foreach (var c in _all.Append(SettingsCategory).Where(c => c.Items != null))
+            foreach (var i in c.Items) i.RefreshTone();
+        foreach (var s in Sessions) s.RefreshTone();
+        var f = Info; Info = null; Info = f;
+    }
+
+    // ───────────── Obavijesti, ažuriranja, čuvar ─────────────
+
+    private string _toast;
+    public string Toast { get => _toast; set => Set(ref _toast, value); }
+    public RelayCommand CloseToastCommand => new(() => Toast = null);
+    private async void ShowToast(string text)
+    {
+        Toast = text;
+        await Task.Delay(8000);
+        if (Toast == text) Toast = null;
+    }
+
+    private string _banner;
+    public string Banner { get => _banner; set => Set(ref _banner, value); }
+    private string _bannerAction;
+    public string BannerAction { get => _bannerAction; set => Set(ref _bannerAction, value); }
+    private Func<Task> _bannerRun;
+    public RelayCommand BannerCommand => new(async () => { var r = _bannerRun; Banner = null; if (r != null) await r(); });
+    public RelayCommand CloseBannerCommand => new(() => Banner = null);
+
+    public async Task StartupChecksAsync(bool guardMode)
+    {
+        try
+        {
+            var drift = await Task.Run(Guard.Check);
+            if (drift.Count > 0)
+            {
+                Banner = $"Windows je vratio {drift.Count} {(drift.Count == 1 ? "postavku" : drift.Count <= 4 ? "postavke" : "postavki")} koje je cleanWe promijenio (vjerojatno nakon ažuriranja).";
+                BannerAction = "Primijeni ponovno";
+                _bannerRun = async () =>
+                {
+                    await Task.Run(() => Guard.Reapply(drift));
+                    ShowToast("Postavke su ponovno primijenjene.");
+                };
+                return;
+            }
+            if (guardMode) { Application.Current.Shutdown(); return; }
+        }
+        catch (Exception ex) { Log.Error("Guard", ex); }
+
+        try
+        {
+            if (!Updater.ShouldCheckNow()) return;
+            var up = await Updater.CheckAsync();
+            if (up != null)
+            {
+                Banner = $"Dostupna je nova verzija cleanWea: {up.Version.ToString(3)} (trenutno {Updater.Current.ToString(3)}).";
+                BannerAction = "Ažuriraj";
+                _bannerRun = async () =>
+                {
+                    BusyLog.Clear(); BusyDone = false; BusyTitle = "Ažuriranje"; IsBusy = true;
+                    try { await Updater.InstallAsync(up, Say); }
+                    catch (Exception ex) { Say("⚠ " + ex.Message); BusyDone = true; }
+                };
+            }
+        }
+        catch (Exception ex) { Log.Error("Update check", ex); }
+    }
+}
