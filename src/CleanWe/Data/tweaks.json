@@ -2103,6 +2103,58 @@
       ]
     },
     {
+      "id": "wupdate",
+      "category": "system",
+      "title": "Windows Update",
+      "sub": "Potpuno isključi ili uključi kad vam odgovara",
+      "badge": "Oprez",
+      "tone": "warn",
+      "special": "wu",
+      "check": "wu",
+      "what": "Windows Update možete potpuno isključiti, pa se ništa ne preuzima, ne instalira i računalo se samo ne pokreće ponovno. Kad vam odgovara, vratite se ovdje, odaberite „Uključi” i kliknite Primijeni. Dok je isključen, ne stižu ni sigurnosne zakrpe ni nove definicije za Defender, pa ga ne ostavljajte isključenog predugo.",
+      "facts": [
+        [
+          "Rizik",
+          "Srednji — nema sigurnosnih zakrpa dok je isključen"
+        ],
+        [
+          "Uključuje se",
+          "Ovdje, odabirom „Uključi”"
+        ],
+        [
+          "Restart",
+          "Nije potreban"
+        ]
+      ],
+      "tech": [
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU  NoAutoUpdate",
+        "Servisi wuauserv, UsoSvc, WaaSMedicSvc",
+        "Zadaci UpdateOrchestrator\\Schedule Scan, WindowsUpdate\\Scheduled Start"
+      ],
+      "choiceLabel": "Što napraviti",
+      "choices": [
+        {
+          "id": "off",
+          "label": "Potpuno isključi",
+          "sub": "Ništa se ne preuzima ni instalira, nema ponovnog pokretanja.",
+          "badge": "Pauza",
+          "tone": "warn"
+        },
+        {
+          "id": "notify",
+          "label": "Samo obavijesti",
+          "sub": "Windows javlja da ima ažuriranja, a vi ih instalirate kad želite."
+        },
+        {
+          "id": "on",
+          "label": "Uključi (zadano)",
+          "sub": "Windows Update ponovno radi normalno.",
+          "badge": "Zadano",
+          "tone": "ok"
+        }
+      ]
+    },
+    {
       "id": "temp",
       "category": "system",
       "title": "Očisti privremene datoteke",

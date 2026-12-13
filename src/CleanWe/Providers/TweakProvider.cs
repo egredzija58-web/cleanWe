@@ -188,6 +188,7 @@ public sealed class TweakProvider : ICategoryProvider
             case "onedrive": await Specials.RemoveOneDriveAsync(rec); break;
             case "guard": await Specials.InstallGuardAsync(rec); break;
             case "temp": await Specials.CleanTempAsync(rec); break;
+            case "wu": await Specials.WindowsUpdateAsync(choice?.Id ?? "off", rec); break;
             case "defender-rt":
                 await Proc.PowerShellAsync("Set-MpPreference -DisableRealtimeMonitoring $true", 120);
                 rec.UndoPowerShell("Set-MpPreference -DisableRealtimeMonitoring $false");
@@ -269,6 +270,17 @@ public sealed class TweakProvider : ICategoryProvider
 
             switch (t.Check)
             {
+                case "wu":
+                {
+                    var au = @"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU";
+                    var off = Reg.Get(au, "NoAutoUpdate") is int nau && nau == 1 && Reg.Get(@"HKLM\SYSTEM\CurrentControlSet\Services\wuauserv", "Start") is int ws && ws == 4;
+                    var notify = !off && Reg.Get(au, "AUOptions") is int ao && ao == 2;
+                    if (off) item.SetStatus("Isključen", "warn", "Windows Update je potpuno isključen. Uključite ga ovdje kad vam odgovara.");
+                    else if (notify) item.SetStatus("Samo obavijesti", "info", "Windows Update samo javlja da postoje ažuriranja; ništa ne preuzima ni instalira sam.");
+                    else item.SetStatus("Uključen", "neutral", "Windows Update radi normalno (zadano).");
+                    item.DefaultChoice = off ? "on" : "off";
+                    return;
+                }
                 case "hiber": Active(Reg.Get(@"HKLM\SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled") is int h && h == 0); return;
                 case "power": Active(power?.Contains(HighPerf, StringComparison.OrdinalIgnoreCase) == true); return;
                 case "guard": Active(Get("GUARD") != null); return;
@@ -291,7 +303,7 @@ public sealed class TweakProvider : ICategoryProvider
                     {
                         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\OneDrive\OneDrive.exe"),
                         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft OneDrive\OneDrive.exe")
-                    }.Any(File.Exists);
+                    }.Any(System.IO.File.Exists);
                     item.SetStatus(od ? "Instalirano" : "Deinstalirano", od ? "neutral" : "ok", od ? "Instalirano — može se ukloniti." : "Već je deinstalirano.");
                     return;
                 case "dns":
@@ -325,7 +337,7 @@ public sealed class TweakProvider : ICategoryProvider
             foreach (var task in t.Tasks)
                 if (taskState.TryGetValue(task, out var state)) results.Add(state == "Disabled");
             foreach (var f in t.Firewall)
-                if (!string.IsNullOrEmpty(f.Service) || File.Exists(Environment.ExpandEnvironmentVariables(f.Program ?? ""))) results.Add(fwRules.Contains(f.Name));
+                if (!string.IsNullOrEmpty(f.Service) || System.IO.File.Exists(Environment.ExpandEnvironmentVariables(f.Program ?? ""))) results.Add(fwRules.Contains(f.Name));
 
             if (results.Count == 0) return; // radnja bez stanja (SFC, čišćenje…)
             var ok = results.Count(x => x);
@@ -523,6 +535,57 @@ public static class Specials
         else await Proc.CmdAsync("winget uninstall --id Microsoft.OneDrive -e --silent --accept-source-agreements", 900);
         rec.Say("  OneDrive je deinstaliran. Datoteke u mapi OneDrive ostaju na računalu.");
         rec.UndoCommand("winget install --id Microsoft.OneDrive -e --silent --accept-package-agreements --accept-source-agreements");
+    }
+
+    private const string WuAu = @"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU";
+    private static readonly string[] WuTasks =
+    {
+        "\\Microsoft\\Windows\\WindowsUpdate\\Scheduled Start",
+        "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Scan",
+        "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Scan Static Task",
+        "\\Microsoft\\Windows\\UpdateOrchestrator\\Reboot"
+    };
+
+    /// <summary>Windows Update: off = potpuno isključen, notify = samo obavijesti, on = zadano.</summary>
+    public static async Task WindowsUpdateAsync(string mode, Recorder rec)
+    {
+        const string medic = @"HKLM\SYSTEM\CurrentControlSet\Services\WaaSMedicSvc";
+        switch (mode)
+        {
+            case "off":
+                rec.SetValue(WuAu, "NoAutoUpdate", RegistryValueKind.DWord, 1);
+                rec.DeleteValue(WuAu, "AUOptions");
+                await Services.SetStartupAsync("wuauserv", "Disabled", rec);
+                await Services.SetStartupAsync("UsoSvc", "Disabled", rec);
+                // Servis koji "popravlja" Windows Update (ponovno ga uključuje). Windows ga štiti, pa ovo ne uspije uvijek.
+                try { rec.SetValue(medic, "Start", RegistryValueKind.DWord, 4); }
+                catch (Exception) { rec.Say("  ⚠ WaaSMedicSvc je zaštićen; Windows ga može povremeno ponovno uključiti (Čuvar postavki to javlja)."); }
+                foreach (var t in WuTasks) await Tasks.DisableAsync(t, rec);
+                rec.Say("  Windows Update je potpuno isključen. Napomena: tako se ne preuzimaju ni nove definicije za Defender.");
+                break;
+            case "notify":
+                rec.SetValue(WuAu, "NoAutoUpdate", RegistryValueKind.DWord, 0);
+                rec.SetValue(WuAu, "AUOptions", RegistryValueKind.DWord, 2);
+                await Services.SetStartupAsync("wuauserv", "Manual", rec);
+                await Services.SetStartupAsync("UsoSvc", "AutomaticDelayed", rec);
+                try { rec.SetValue(medic, "Start", RegistryValueKind.DWord, 3); } catch { }
+                rec.Say("  Windows Update samo javlja da postoje ažuriranja; preuzimate ih kad vi želite (Postavke → Windows Update).");
+                break;
+            default: // on
+                rec.DeleteValue(WuAu, "NoAutoUpdate");
+                rec.DeleteValue(WuAu, "AUOptions");
+                await Services.SetStartupAsync("wuauserv", "Manual", rec);
+                await Services.SetStartupAsync("UsoSvc", "AutomaticDelayed", rec);
+                try { rec.SetValue(medic, "Start", RegistryValueKind.DWord, 3); } catch { }
+                foreach (var t in WuTasks)
+                {
+                    var i = t.LastIndexOf('\\');
+                    await Proc.PowerShellAsync($"Get-ScheduledTask -TaskPath {Proc.Quote(t[..(i + 1)])} -TaskName {Proc.Quote(t[(i + 1)..])} -ErrorAction SilentlyContinue | Enable-ScheduledTask | Out-Null", 60);
+                }
+                await Proc.CmdAsync("net start wuauserv", 60);
+                rec.Say("  Windows Update je ponovno uključen.");
+                break;
+        }
     }
 
     public static async Task CleanTempAsync(Recorder rec)
