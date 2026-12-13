@@ -91,3 +91,15 @@ jobs:
         with:
           name: selftest
           path: selftest
+
+      # Rezultati i u zasebnu granu "selftest-results" (lakše pregledavanje slika); main se ne dira.
+      - name: Rezultati u granu selftest-results
+        if: always() && github.event_name == 'push'
+        shell: pwsh
+        run: |
+          Set-Location selftest
+          git init -q
+          git checkout -q -b selftest-results
+          git add -A
+          git -c user.name="cleanWe CI" -c user.email="ci@cleanwe.local" commit -q -m "selftest $env:GITHUB_SHA"
+          git push -f -q "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" selftest-results

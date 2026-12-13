@@ -295,6 +295,8 @@ public static class DeviceScanner
 public static class Catalog
 {
     private static readonly HttpClient Http = CreateClient();
+    /// <summary>Zadnji HTML odgovor pretrage (za automatski test).</summary>
+    public static string LastHtml { get; private set; }
 
     private static HttpClient CreateClient()
     {
@@ -313,7 +315,7 @@ public static class Catalog
         {
             var url = "https://www.catalog.update.microsoft.com/Search.aspx?q=" + Uri.EscapeDataString(q);
             string html;
-            try { html = await Http.GetStringAsync(url); }
+            try { html = await Http.GetStringAsync(url); LastHtml = html; }
             catch (Exception ex) { Log.Error("Catalog GET", ex); continue; }
             foreach (Match row in Regex.Matches(html, @"<tr id=""([0-9a-fA-F\-]{36})_R\d+""[^>]*>(.*?)</tr>", RegexOptions.Singleline))
             {

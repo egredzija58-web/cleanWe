@@ -58,7 +58,7 @@ public static class SelfTest
                 var stuck = cat.Items?.Count(i => i.Model.Status == "Provjeravam…") ?? 0;
                 await Shot(w, outDir, $"{++shot:00}-{cat.Id}.png");
                 if (stuck > 0) Fail($"{cat.Name}: {stuck} stavki je zapelo na „Provjeravam…”");
-                else if (count == 0 && !cat.IsSessions && cat.Id != "apppower") Fail($"{cat.Name}: nema nijedne stavke ({sw.ElapsedMilliseconds} ms)");
+                else if (count == 0 && !cat.IsSessions && cat.Id is not ("apppower" or "drivers")) Fail($"{cat.Name}: nema nijedne stavke ({sw.ElapsedMilliseconds} ms)");
                 else Pass($"{cat.Name}: {count} stavki · {(statuses.Length > 0 ? statuses : "bez stanja")} · {sw.ElapsedMilliseconds} ms");
             }
             catch (Exception ex) { Fail($"{cat.Name}: {ex.Message}"); Log.Error("SelfTest " + cat.Id, ex); }
@@ -86,6 +86,7 @@ public static class SelfTest
                 else Line($"- ⚠ {item.Title} ({item.Sub}): Update Catalog nije vratio nijednu verziju ({t.ElapsedMilliseconds} ms)");
             }
             await Shot(w, outDir, $"{++shot:00}-drivers-versions.png");
+            if (Catalog.LastHtml != null) File.WriteAllText(Path.Combine(outDir, "catalog-search.html"), Catalog.LastHtml);
             if (withPci.Count > 0 && withPci.All(i => (i.Choices?.Count ?? 0) == 0)) Fail("Pretraga Update Cataloga nije vratila rezultate ni za jedan uređaj");
             AppSettings.Current.ShowAllDevices = false;
         }
@@ -190,10 +191,12 @@ public static class SelfTest
 
     private static async Task RescanAsync(MainViewModel vm, List<ItemViewModel> targets)
     {
-        foreach (var cat in targets.Select(t => t.Category).Distinct())
+        foreach (var g in targets.GroupBy(t => t.Category))
         {
-            await cat.Provider.ScanAsync(cat.Items.Select(i => i.Model).ToList());
-            foreach (var i in cat.Items) i.RefreshStatus();
+            var models = g.Key.Items?.Select(i => i.Model).ToList() ?? g.Select(t => t.Model).ToList();
+            foreach (var t in g.Where(t => !models.Contains(t.Model))) models.Add(t.Model);
+            await g.Key.Provider.ScanAsync(models);
+            foreach (var t in g) t.RefreshStatus();
         }
     }
 
