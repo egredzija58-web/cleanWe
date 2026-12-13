@@ -9,15 +9,20 @@ namespace CleanWe;
 public partial class App : Application
 {
     public static bool GuardMode { get; private set; }
+    public static bool SelfTestMode { get; private set; }
 
     protected override void OnStartup(StartupEventArgs e)
     {
         GuardMode = e.Args.Contains("--guard", StringComparer.OrdinalIgnoreCase);
+        var st = Array.FindIndex(e.Args, a => a.Equals("--selftest", StringComparison.OrdinalIgnoreCase));
+        SelfTestMode = st >= 0;
+        var selfTestDir = st >= 0 && e.Args.Length > st + 1 ? e.Args[st + 1] : Path.Combine(Paths.Data, "SelfTest");
 
         DispatcherUnhandledException += OnUnhandled;
         AppDomain.CurrentDomain.UnhandledException += (_, a) => Log.Write("Neobrađena greška: " + a.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, a) => { Log.Error("Task", a.Exception); a.SetObserved(); };
 
+        if (!WinInfo.IsAdmin && SelfTestMode) { Log.Write("SELFTEST: nema administratorskih prava"); Shutdown(2); return; }
         if (!WinInfo.IsAdmin)
         {
             // Manifest traži administratora, ali za svaki slučaj (npr. pokretanje iz alata koji zaobilazi UAC):
@@ -35,6 +40,18 @@ public partial class App : Application
         var w = new MainWindow();
         MainWindow = w;
         // U načinu čuvara prozor se prikazuje tek ako je Windows nešto vratio.
+        if (SelfTestMode)
+        {
+            w.Show();
+            Dispatcher.BeginInvoke(async () =>
+            {
+                int fails;
+                try { fails = await SelfTest.RunAsync(w, selfTestDir); }
+                catch (Exception ex) { Log.Error("SelfTest", ex); File.AppendAllText(Path.Combine(selfTestDir, "report.md"), "\n\nPAD TESTA: " + ex); fails = 99; }
+                Shutdown(fails > 0 ? 1 : 0);
+            });
+            return;
+        }
         if (!GuardMode) w.Show();
         _ = w.StartAsync(GuardMode);
     }
@@ -42,6 +59,8 @@ public partial class App : Application
     private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         Log.Error("UI", e.Exception);
+        e.Handled = true;
+        if (SelfTestMode) { SelfTest.Errors.Add(e.Exception.ToString()); return; }
         MessageBox.Show("Dogodila se neočekivana greška:\n\n" + e.Exception.Message + "\n\nDetalji su zapisani u " + Paths.Logs,
             "cleanWe", MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;

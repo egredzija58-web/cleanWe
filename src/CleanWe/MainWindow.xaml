@@ -143,7 +143,7 @@
         </DataTemplate>
     </Window.Resources>
 
-    <Border x:Name="RootFrame">
+    <Border x:Name="RootFrame" Background="{DynamicResource WindowBg}">
         <Grid x:Name="Root">
             <Grid.LayoutTransform>
                 <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}"/>

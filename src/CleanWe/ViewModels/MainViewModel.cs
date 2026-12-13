@@ -91,7 +91,11 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand PickChoiceCommand => new(p => PickChoice((ChoiceViewModel)p));
     public RelayCommand PickSessionCommand => new(p => PickSession((SessionViewModel)p));
 
-    public async void Select(CategoryViewModel cat)
+    public async void Select(CategoryViewModel cat) => await SelectAsync(cat);
+
+    internal IReadOnlyList<CategoryViewModel> AllCategories => _all;
+
+    internal async Task SelectAsync(CategoryViewModel cat)
     {
         foreach (var c in _all.Append(SettingsCategory)) c.IsSelected = c == cat;
         Current = cat;
@@ -173,7 +177,7 @@ public sealed class MainViewModel : ObservableObject
     }
 
     private ItemViewModel _focused;
-    private async void Focus(ItemViewModel item)
+    internal async void Focus(ItemViewModel item)
     {
         if (_focused != null) _focused.IsFocused = false;
         _focused = item;
@@ -322,7 +326,7 @@ public sealed class MainViewModel : ObservableObject
     // ───────────── Brojanje i tipka Primijeni ─────────────
 
     private int _total;
-    private void UpdateTotals()
+    internal void UpdateTotals()
     {
         _total = 0;
         foreach (var c in _all.Where(c => c.Items != null))
@@ -379,7 +383,7 @@ public sealed class MainViewModel : ObservableObject
     public bool CreateRestorePoint { get => _rp; set => Set(ref _rp, value); }
     public bool ShowRestorePointOption => AppSettings.Current.AutoRestorePoint == "ask";
 
-    private void OpenConfirm()
+    internal void OpenConfirm()
     {
         if (_total == 0) return;
         ConfirmGroups = _all.Where(c => c.Items != null && c.Count > 0).Select(c => new ConfirmGroup
@@ -464,7 +468,7 @@ public sealed class MainViewModel : ObservableObject
         Log.Write(line);
     }
 
-    private async Task RunApplyAsync()
+    internal async Task RunApplyAsync()
     {
         BusyLog.Clear();
         BusyDone = false;
@@ -722,7 +726,7 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    private void ApplySetting(string id, string value)
+    internal void ApplySetting(string id, string value)
     {
         var s = AppSettings.Current;
         switch (id)
@@ -770,7 +774,7 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand CloseBannerCommand => new(() => Banner = null);
 
     /// <summary>Otvara prozor procesa s popisom svega što je Windows vratio.</summary>
-    private void ShowDrift(List<Guard.Drift> drift)
+    internal void ShowDrift(List<Guard.Drift> drift)
     {
         BusyLog.Clear();
         BusyTitle = "Windows je vratio neke promjene";

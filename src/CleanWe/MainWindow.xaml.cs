@@ -31,6 +31,8 @@ public partial class MainWindow : Window
         if (guardMode && _vm.Banner != null && !IsVisible) Show();
     }
 
+    internal MainViewModel ViewModel => _vm;
+
     public void OnAppearanceChanged() => _vm?.RefreshTones();
 
     private void OnLogChanged(object sender, NotifyCollectionChangedEventArgs e)

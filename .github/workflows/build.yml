@@ -62,3 +62,32 @@ jobs:
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) { Write-Host "Release $tag već postoji, preskačem."; exit 0 }
           gh release create $tag publish/cleanWe.exe publish/cleanWe.exe.sha256 --target $env:GITHUB_SHA --title "cleanWe $tag" --generate-notes
+
+  # Automatski test na čistom Windows računalu (GitHub runner): otvara sve kategorije, snima zaslone,
+  # primjenjuje i poništava sigurne promjene. Rezultat: artefakt "selftest" (report.md + slike + log).
+  selftest:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cleanWe
+          path: app
+
+      - name: cleanWe --selftest
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD 'selftest'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $p = Start-Process -FilePath app/cleanWe.exe -ArgumentList '--selftest', "`"$out`"" -PassThru
+          if (-not $p.WaitForExit(1200000)) { $p.Kill(); "TIMEOUT" | Add-Content "$out/report.md" }
+          "Izlazni kod: $($p.ExitCode)"
+          Copy-Item C:/ProgramData/cleanWe/Logs/* $out -ErrorAction SilentlyContinue
+          if (Test-Path "$out/report.md") { Get-Content "$out/report.md" -Encoding UTF8 } else { "Nema izvještaja" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest
+          path: selftest
