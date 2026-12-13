@@ -135,12 +135,21 @@ public sealed class MainViewModel : ObservableObject
     private async Task ScanAsync(CategoryViewModel cat)
     {
         if (cat.Provider == null || cat.Items == null) return;
+        if (cat.Provider is not TweakProvider && cat.Provider is not NotificationsProvider) return; // ostale kategorije stanje čitaju pri učitavanju
         IsScanning = true;
+        var tweakItems = cat.Items.Where(i => i.Model.Tag is TweakDef).ToList();
+        foreach (var i in tweakItems) { i.Model.SetStatus("Provjeravam…", "neutral", "Provjeravam stanje na računalu…"); i.RefreshStatus(); }
         try { await cat.Provider.ScanAsync(cat.Items.Select(i => i.Model).ToList()); }
         catch (Exception ex) { Log.Error("Scan " + cat.Id, ex); }
         finally { IsScanning = false; }
         foreach (var i in cat.Items) i.RefreshStatus();
         if (_focused != null && cat.Items.Contains(_focused)) BuildInfo(_focused);
+        if (Current == cat && tweakItems.Count > 0)
+        {
+            int act = tweakItems.Count(i => i.Model.Status == "Aktivno"), inact = tweakItems.Count(i => i.Model.Status == "Neaktivno"),
+                part = tweakItems.Count(i => i.Model.Status == "Djelomično");
+            ShowToast($"Provjera gotova: {act} aktivno, {inact} neaktivno" + (part > 0 ? $", {part} djelomično" : "") + ".");
+        }
     }
 
     private void Toggle(ItemViewModel item)
@@ -287,7 +296,11 @@ public sealed class MainViewModel : ObservableObject
         RaiseHeader();
         if (_focused != null && Current?.Id == "drivers") Focus(_focused);
     }
-    public RelayCommand RefreshCommand => new(() => Reload(Current));
+    public RelayCommand RefreshCommand => new(async () =>
+    {
+        if (Current?.Provider is TweakProvider) await ScanAsync(Current);
+        else Reload(Current);
+    });
 
     public RelayCommand AddProgramCommand => new(() =>
     {
@@ -511,7 +524,7 @@ public sealed class MainViewModel : ObservableObject
         foreach (var c in _all.Where(c => Dynamic.Contains(c.Id))) c.Items = null;
         UpdateTotals();
         ShowToast($"Gotovo! Primijenjeno: {session.Changes.Count} {Text.Promjena(session.Changes.Count)}. Zapisano kao nova sesija.");
-        if (Current != null && (Dynamic.Contains(Current.Id) || Current.IsSessions)) Select(Current);
+        if (Current != null) Select(Current); // ponovno provjeri stanje odmah nakon primjene
     }
 
     // ───────────── Sesije ─────────────

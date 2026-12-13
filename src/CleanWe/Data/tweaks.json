@@ -979,7 +979,8 @@
           "name": "cleanWe: DiagTrack",
           "service": "DiagTrack"
         }
-      ]
+      ],
+      "polarity": "on"
     },
     {
       "id": "fwapps",
@@ -1021,7 +1022,8 @@
           "name": "cleanWe: Office telemetrija (x86)",
           "program": "%ProgramFiles(x86)%\\Microsoft Office\\root\\Office16\\msoia.exe"
         }
-      ]
+      ],
+      "polarity": "on"
     },
     {
       "id": "dnsblock",
@@ -1077,7 +1079,8 @@
           ]
         }
       ],
-      "check": "dns"
+      "check": "dns",
+      "polarity": "on"
     },
     {
       "id": "routerguide",
@@ -1189,7 +1192,8 @@
           "name": "SharedAccess",
           "startup": "Manual"
         }
-      ]
+      ],
+      "polarity": "on"
     },
     {
       "id": "power",
@@ -1218,7 +1222,8 @@
         "powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
       ],
       "special": "powerplan",
-      "check": "power"
+      "check": "power",
+      "polarity": "on"
     },
     {
       "id": "hiber",
@@ -1444,7 +1449,8 @@
         "Bez gumba Prikaz zadataka",
         "Explorer otvara Ovo računalo",
         "Prikaži ekstenzije datoteka"
-      ]
+      ],
+      "polarity": "on"
     },
     {
       "id": "p_maxui",
@@ -1480,7 +1486,8 @@
         "Vizualni efekti: najbolje performanse",
         "Isključi animacije",
         "Isključi prijedloge rasporeda prozora"
-      ]
+      ],
+      "polarity": "on"
     },
     {
       "id": "startleft",
@@ -1511,7 +1518,8 @@
           "value": 0
         }
       ],
-      "explorerRestart": true
+      "explorerRestart": true,
+      "polarity": "on"
     },
     {
       "id": "classicmenu",
@@ -1548,7 +1556,8 @@
           "value": ""
         }
       ],
-      "explorerRestart": true
+      "explorerRestart": true,
+      "polarity": "on"
     },
     {
       "id": "nowidgets",
@@ -1615,7 +1624,8 @@
           "value": 1
         }
       ],
-      "explorerRestart": true
+      "explorerRestart": true,
+      "polarity": "on"
     },
     {
       "id": "taskview",
@@ -1674,7 +1684,8 @@
           "name": "LaunchTo",
           "value": 1
         }
-      ]
+      ],
+      "polarity": "on"
     },
     {
       "id": "showext",
@@ -1704,7 +1715,8 @@
           "value": 0
         }
       ],
-      "explorerRestart": true
+      "explorerRestart": true,
+      "polarity": "on"
     },
     {
       "id": "notransp",
@@ -1802,7 +1814,8 @@
           "value": 0
         }
       ],
-      "explorerRestart": true
+      "explorerRestart": true,
+      "polarity": "on"
     },
     {
       "id": "noanim",
@@ -2325,7 +2338,8 @@
         "cleanWe.exe --guard"
       ],
       "special": "guard",
-      "check": "guard"
+      "check": "guard",
+      "polarity": "on"
     },
     {
       "id": "tamper",
@@ -2544,7 +2558,8 @@
           "name": "PromptOnSecureDesktop",
           "value": 0
         }
-      ]
+      ],
+      "polarity": "on"
     },
     {
       "id": "uacoff",
@@ -2577,7 +2592,8 @@
           "name": "ConsentPromptBehaviorAdmin",
           "value": 0
         }
-      ]
+      ],
+      "polarity": "on"
     }
   ]
 }

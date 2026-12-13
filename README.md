@@ -17,7 +17,7 @@ Prije primjene otvara se prozorčić s popisom svih odabranih promjena.
 | Sustav | Performanse, Performanse aplikacija (GPU / štednja energije / prioritet), Izgled (Windows 10 izgled, klasični desni klik, bez efekata), Obavijesti, Driveri, System (SFC, DISM, čišćenje), Provjera sustava |
 | Zaštita i vraćanje | Sigurnost (Defender, vatrozid, SmartScreen, UAC), Sesije i vraćanje, točke vraćanja sustava |
 
-Pri svakom otvaranju kategorije cleanWe provjeri stanje na računalu. Uz svaku stavku piše je li promjena već **Aktivno** ili **Neaktivno**, je li aplikacija **Instalirano** ili **Deinstalirano** te je li primijenjena samo **Djelomično**. Kvačicu postavlja samo korisnik: klik na redak samo prikazuje objašnjenje.
+Pri svakom otvaranju kategorije cleanWe provjeri stanje na računalu. Uz svaku stavku piše stanje same stvari u Windowsu. Kad nešto isključite (npr. telemetriju), piše **Neaktivno**. Kad dodate nešto novo (npr. Start lijevo ili pravilo vatrozida), piše **Aktivno**. Za aplikacije piše **Instalirano** ili **Deinstalirano**, a **Djelomično** znači da je primijenjen samo dio promjene. Nakon svake primjene stanje se odmah ponovno provjeri. Kvačicu postavlja samo korisnik: klik na redak samo prikazuje objašnjenje.
 
 ### Driveri po hardware ID-ju
 cleanWe popisuje uređaje s njihovim hardware ID-jem i statusom: nema drivera, generički driver ili radi ispravno. Za odabrani uređaj na **Microsoft Update Catalogu** i u lokalnoj mapi pronađe više verzija drivera, sam ih preuzme i instalira preko `pnputil`. Svaku instalaciju pamti, pa se jednim klikom možete vratiti na prethodnu verziju. Kod vraćanja na stariju verziju cleanWe prvo spremi kopiju trenutnog drivera.

@@ -84,6 +84,11 @@ public sealed class TweakDef
     public string Special { get; set; }
     /// <summary>Posebna provjera stanja (hiber, power, dns, guard, nvtel, defender-rt, defcloud, firewall, tamper, onedrive).</summary>
     public string Check { get; set; }
+    /// <summary>
+    /// "off" (zadano): promjena nešto isključuje → kad je primijenjena, stanje je „Neaktivno”.
+    /// "on": promjena nešto uključuje/dodaje (npr. Start lijevo, pravilo vatrozida) → kad je primijenjena, stanje je „Aktivno”.
+    /// </summary>
+    public string Polarity { get; set; } = "off";
     public bool ExplorerRestart { get; set; }
     public string NotReversible { get; set; }
     public string ChoiceLabel { get; set; }
@@ -246,6 +251,7 @@ public sealed class TweakProvider : ICategoryProvider
         string power = null;
         if (checks.Contains("power")) power = (await Proc.CmdAsync("powercfg /getactivescheme", 30)).Output;
 
+        var applied = new Dictionary<string, bool>();
         foreach (var item in items)
         {
             if (item.Tag is not TweakDef t) continue;
@@ -253,20 +259,29 @@ public sealed class TweakProvider : ICategoryProvider
             try { Evaluate(item, t); } catch (Exception ex) { Log.Error("Scan " + t.Id, ex); }
         }
 
-        // Paketi: aktivni ako su aktivne sve njihove stavke.
+        // Paketi: primijenjeni ako su primijenjene sve njihove stavke.
         foreach (var p in items.Where(i => i.Preset != null))
         {
             var members = items.Where(i => p.Preset.Contains(i.Id)).ToList();
-            var on = members.Count(m => m.Status == "Aktivno");
-            if (on == members.Count) p.SetStatus("Aktivno", "ok", "Aktivno — sve promjene iz paketa već su primijenjene.");
-            else if (on == 0) p.SetStatus("Neaktivno", "neutral", "Neaktivno — nijedna promjena iz paketa nije primijenjena.");
-            else p.SetStatus("Djelomično", "warn", $"Djelomično — primijenjeno {on} od {members.Count} promjena iz paketa.");
+            var done = members.Count(m => applied.TryGetValue(m.Id, out var a) && a);
+            if (done == members.Count) p.SetStatus("Aktivno", "ok", "Aktivno — sve promjene iz paketa su primijenjene.");
+            else if (done == 0) p.SetStatus("Neaktivno", "neutral", "Neaktivno — nijedna promjena iz paketa još nije primijenjena.");
+            else p.SetStatus("Djelomično", "warn", $"Djelomično — primijenjeno {done} od {members.Count} promjena iz paketa.");
         }
 
         void Evaluate(ItemModel item, TweakDef t)
         {
-            void Active(bool on, string extra = null) => item.SetStatus(on ? "Aktivno" : "Neaktivno", on ? "ok" : "neutral",
-                on ? "Aktivno — promjena je već primijenjena na ovom računalu." + extra : "Neaktivno — promjena još nije primijenjena." + extra);
+            // Stanje opisuje samu stvar u Windowsu: ako promjena nešto isključuje, nakon primjene piše „Neaktivno”.
+            void Active(bool done, string extra = null)
+            {
+                applied[item.Id] = done;
+                if (t.Polarity == "on")
+                    item.SetStatus(done ? "Aktivno" : "Neaktivno", done ? "ok" : "neutral",
+                        (done ? "Aktivno — ova promjena je primijenjena." : "Neaktivno — ova promjena još nije primijenjena.") + extra);
+                else
+                    item.SetStatus(done ? "Neaktivno" : "Aktivno", done ? "ok" : "neutral",
+                        (done ? "Neaktivno — isključeno, promjena je uspješno primijenjena." : "Aktivno — još je uključeno u Windowsu; ova promjena bi ga isključila.") + extra);
+            }
 
             switch (t.Check)
             {
@@ -343,7 +358,7 @@ public sealed class TweakProvider : ICategoryProvider
             var ok = results.Count(x => x);
             if (ok == results.Count) Active(true);
             else if (ok == 0) Active(false);
-            else item.SetStatus("Djelomično", "warn", $"Djelomično — primijenjeno {ok} od {results.Count} dijelova ove promjene (možda ih je Windows vratio).");
+            else { applied[item.Id] = false; item.SetStatus("Djelomično", "warn", $"Djelomično — primijenjeno {ok} od {results.Count} dijelova ove promjene (možda ih je Windows vratio ili neki dio nije uspio)."); }
         }
     }
 

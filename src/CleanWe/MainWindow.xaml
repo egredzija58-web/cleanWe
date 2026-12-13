@@ -350,8 +350,13 @@
                                 <Button Content="Osvježi" Command="{Binding RefreshCommand}" Style="{StaticResource Ghost}" Margin="8,0,0,0"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <TextBlock Text="Provjeravam stanje…" FontSize="14" Foreground="{DynamicResource TextMuted}" Margin="0,0,16,0"
-                                           Visibility="{Binding IsScanning, Converter={StaticResource Vis}}"/>
+                                <Border CornerRadius="14" Height="28" Padding="10,0" Margin="0,0,16,0" Background="{DynamicResource AccentTint}"
+                                        Visibility="{Binding IsScanning, Converter={StaticResource Vis}}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Style="{StaticResource Spinner}" Width="16" Height="16"/>
+                                        <TextBlock Text="Provjeravam stanje…" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBody}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
                                 <TextBlock Text="{Binding CatCountText}" FontSize="14" Foreground="{DynamicResource TextMuted}"/>
                             </StackPanel>
                         </Grid>
@@ -379,10 +384,15 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="32,4,32,16">
+                    <ProgressBar Grid.Row="2" VerticalAlignment="Top" Height="3" Margin="32,0,32,0" IsIndeterminate="True" Panel.ZIndex="1"
+                                 Foreground="{DynamicResource Accent}" Background="Transparent" BorderThickness="0"
+                                 Visibility="{Binding IsScanning, Converter={StaticResource Vis}}"/>
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="32,8,32,16">
                         <StackPanel>
-                            <TextBlock Text="Učitavam…" FontSize="15" Foreground="{DynamicResource TextMuted}" Margin="0,8"
-                                       Visibility="{Binding IsLoading, Converter={StaticResource Vis}}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,16" Visibility="{Binding IsLoading, Converter={StaticResource Vis}}">
+                                <Path Style="{StaticResource Spinner}" Width="22" Height="22"/>
+                                <TextBlock Text="Učitavam…" FontSize="15" Foreground="{DynamicResource TextMuted}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
                             <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource ItemRow}"/>
                             <ItemsControl ItemsSource="{Binding Sessions}" ItemTemplate="{StaticResource SessionRow}"/>
                         </StackPanel>
@@ -609,7 +619,10 @@
                     <Border.Effect><DropShadowEffect BlurRadius="40" ShadowDepth="12" Opacity="0.3"/></Border.Effect>
                     <DockPanel Margin="24">
                         <StackPanel DockPanel.Dock="Top">
-                            <TextBlock Text="{Binding BusyTitle}" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource TextStrong}"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Spinner}" Width="22" Height="22" Margin="0,0,12,0" Visibility="{Binding BusyDone, Converter={StaticResource NotVis}}"/>
+                                <TextBlock Text="{Binding BusyTitle}" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource TextStrong}"/>
+                            </StackPanel>
                             <ProgressBar IsIndeterminate="True" Height="4" Margin="0,12,0,0" Foreground="{DynamicResource Accent}" Background="{DynamicResource ChipBg}" BorderThickness="0"
                                          Visibility="{Binding BusyDone, Converter={StaticResource NotVis}}"/>
                         </StackPanel>
