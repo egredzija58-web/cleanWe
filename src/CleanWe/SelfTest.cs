@@ -87,7 +87,13 @@ public static class SelfTest
             }
             await Shot(w, outDir, $"{++shot:00}-drivers-versions.png");
             if (Catalog.LastHtml != null) File.WriteAllText(Path.Combine(outDir, "catalog-search.html"), Catalog.LastHtml);
-            if (withPci.Count > 0 && withPci.All(i => (i.Choices?.Count ?? 0) == 0)) Fail("Pretraga Update Cataloga nije vratila rezultate ni za jedan uređaj");
+            // Poznati uređaj (Realtek PCIe GbE) — provjera da pretraga i čitanje verzija rade neovisno o računalu na kojem se test vrti.
+            var known = new Device { DeviceId = "TEST", Name = "Realtek PCIe GbE (test)", HardwareIds = new[] { @"PCI\VEN_10EC&DEV_8168" }, DriverVersion = "1.0.0.0" };
+            var res = await Catalog.SearchAsync(known);
+            var withVer = res.Count(r => !string.IsNullOrEmpty(r.Version));
+            if (res.Count == 0) Fail("Update Catalog nije vratio nijedan rezultat za PCI\\VEN_10EC&DEV_8168");
+            else if (withVer == 0) Fail($"Update Catalog je vratio {res.Count} rezultata, ali nijednom nije pročitana verzija");
+            else Pass($"Realtek PCI\\VEN_10EC&DEV_8168: {res.Count} rezultata, verzije: {string.Join(", ", res.Take(5).Select(r => r.Version + " (" + (r.Date.HasValue ? Text.Date(r.Date.Value) : "?") + ")"))}");
             AppSettings.Current.ShowAllDevices = false;
         }
         catch (Exception ex) { Fail("Driveri: " + ex.Message); }
