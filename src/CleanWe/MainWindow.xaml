@@ -17,7 +17,7 @@
         <!-- Redak u srednjem stupcu -->
         <DataTemplate x:Key="ItemRow" DataType="{x:Type vm:ItemViewModel}">
             <Button Margin="0,0,0,8" MinHeight="64"
-                    Command="{Binding DataContext.ToggleItemCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
+                    Command="{Binding DataContext.FocusItemCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
                 <Button.Style>
                     <Style TargetType="Button" BasedOn="{StaticResource Card}">
                         <Style.Triggers>
@@ -34,10 +34,14 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <ContentPresenter Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center"
-                                      Content="{Binding IsChecked}" ContentTemplate="{StaticResource CheckBoxVisual}"
-                                      Visibility="{Binding HasBox, Converter={StaticResource Vis}}"/>
+                    <!-- Kvačica: postavlja se samo klikom na nju -->
+                    <Button Grid.Column="0" Margin="-8,-8,8,-8" Padding="8" Style="{StaticResource Flat}" VerticalAlignment="Center"
+                            Command="{Binding DataContext.ToggleItemCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                            Visibility="{Binding HasBox, Converter={StaticResource Vis}}" ToolTip="Označi / odznači" AutomationProperties.Name="Označi">
+                        <ContentPresenter Content="{Binding IsChecked}" ContentTemplate="{StaticResource CheckBoxVisual}"/>
+                    </Button>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="Medium" Foreground="{DynamicResource TextStrong}" TextTrimming="CharacterEllipsis"/>
                         <TextBlock Text="{Binding Sub}" FontSize="13" Margin="0,3,0,0" Foreground="{DynamicResource TextMuted}"
@@ -46,7 +50,14 @@
                         <TextBlock Text="{Binding ChoiceText}" FontSize="13" FontWeight="Bold" Margin="0,3,0,0" Foreground="{DynamicResource TextBody}"
                                    Visibility="{Binding ChoiceText, Converter={StaticResource Vis}}"/>
                     </StackPanel>
-                    <Border Grid.Column="2" Style="{StaticResource Badge}" Margin="12,0,0,0"
+                    <!-- Stanje na računalu (Aktivno / Neaktivno / Deinstalirano…) -->
+                    <Border Grid.Column="2" Style="{StaticResource Badge}" Margin="12,0,0,0" CornerRadius="6"
+                            Background="{Binding StatusTone, Converter={StaticResource Tone}, ConverterParameter=Bg}"
+                            Visibility="{Binding HasStatus, Converter={StaticResource Vis}}" ToolTip="Stanje na ovom računalu">
+                        <TextBlock Text="{Binding Status}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"
+                                   Foreground="{Binding StatusTone, Converter={StaticResource Tone}, ConverterParameter=Fg}"/>
+                    </Border>
+                    <Border Grid.Column="3" Style="{StaticResource Badge}" Margin="8,0,0,0"
                             Background="{Binding Tone, Converter={StaticResource Tone}, ConverterParameter=Bg}"
                             Visibility="{Binding HasBadge, Converter={StaticResource Vis}}">
                         <TextBlock Text="{Binding Badge}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"
@@ -320,10 +331,11 @@
                             <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource DividerStrong}" BorderThickness="1" CornerRadius="8" Padding="12,0" Height="36" Margin="0,0,8,0">
                                 <TextBlock Text="{Binding LocalFolderText}" FontFamily="{DynamicResource MonoFont}" FontSize="14" VerticalAlignment="Center"/>
                             </Border>
-                            <Button Content="Odaberi mapu…" Command="{Binding ChooseFolderCommand}" Style="{StaticResource Chip}"/>
+                            <Button Content="Odaberi mapu…" Command="{Binding ChooseFolderCommand}" Style="{StaticResource Chip}" Margin="0,0,8,0"/>
+                            <Button Content="Ponovno skeniraj i traži nove drivere" Command="{Binding RescanDriversCommand}" Style="{StaticResource Chip}" FontWeight="Bold"/>
                         </WrapPanel>
 
-                        <!-- Snaga po programu: dodavanje -->
+                        <!-- Performanse aplikacija: dodavanje -->
                         <StackPanel Orientation="Horizontal" Margin="0,14,0,0" Visibility="{Binding IsAppPower, Converter={StaticResource Vis}}">
                             <Button Content="Dodaj program…" Command="{Binding AddProgramCommand}" Style="{StaticResource Chip}" FontWeight="Bold"/>
                         </StackPanel>
@@ -337,7 +349,11 @@
                                           Foreground="{DynamicResource Text}" Visibility="{Binding IsDrivers, Converter={StaticResource Vis}}"/>
                                 <Button Content="Osvježi" Command="{Binding RefreshCommand}" Style="{StaticResource Ghost}" Margin="8,0,0,0"/>
                             </StackPanel>
-                            <TextBlock Text="{Binding CatCountText}" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource TextMuted}"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <TextBlock Text="Provjeravam stanje…" FontSize="14" Foreground="{DynamicResource TextMuted}" Margin="0,0,16,0"
+                                           Visibility="{Binding IsScanning, Converter={StaticResource Vis}}"/>
+                                <TextBlock Text="{Binding CatCountText}" FontSize="14" Foreground="{DynamicResource TextMuted}"/>
+                            </StackPanel>
                         </Grid>
 
                         <!-- Sesije: točka vraćanja -->
@@ -594,8 +610,11 @@
                             <ProgressBar IsIndeterminate="True" Height="4" Margin="0,12,0,0" Foreground="{DynamicResource Accent}" Background="{DynamicResource ChipBg}" BorderThickness="0"
                                          Visibility="{Binding BusyDone, Converter={StaticResource NotVis}}"/>
                         </StackPanel>
-                        <Button DockPanel.Dock="Bottom" Content="Zatvori" Command="{Binding CloseBusyCommand}" Style="{StaticResource AccentButton}" Height="48" Width="200"
-                                HorizontalAlignment="Right" Margin="0,16,0,0" Visibility="{Binding BusyDone, Converter={StaticResource Vis}}"/>
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0" Visibility="{Binding BusyDone, Converter={StaticResource Vis}}">
+                            <Button Content="{Binding BusyActionLabel}" Command="{Binding BusyActionCommand}" Style="{StaticResource AccentButton}" Height="48" MinWidth="220" Padding="20,0" Margin="0,0,12,0"
+                                    Visibility="{Binding BusyActionLabel, Converter={StaticResource Vis}}"/>
+                            <Button Content="Zatvori" Command="{Binding CloseBusyCommand}" Style="{StaticResource SecondaryButton}" Height="48" Width="160"/>
+                        </StackPanel>
                         <Border Margin="0,16,0,0" CornerRadius="10" Background="{DynamicResource TechBg}" Padding="14,10">
                             <ScrollViewer x:Name="LogScroll" VerticalScrollBarVisibility="Auto">
                                 <ItemsControl ItemsSource="{Binding BusyLog}">

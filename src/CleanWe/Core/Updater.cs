@@ -92,40 +92,88 @@ public static class Updater
     }
 }
 
-/// <summary>Čuvar postavki: provjerava je li Windows vratio vrijednosti registra koje je cleanWe postavio.</summary>
+/// <summary>Čuvar postavki: provjerava je li Windows vratio postavke, servise ili aplikacije koje je cleanWe promijenio.</summary>
 public static class Guard
 {
-    public sealed record Drift(Session Session, SessionChange Change, UndoStep Value);
+    public sealed record Drift(Session Session, SessionChange Change, UndoStep Value, string Description);
 
-    public static List<Drift> Check()
+    public static async Task<List<Drift>> CheckAsync()
     {
         var list = new List<Drift>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        // Sesije idu od najnovije: ako je novija sesija postavila istu vrijednost, gleda se samo ona.
+        var appx = new List<(Session, SessionChange, UndoStep)>();
+
+        // Sesije idu od najnovije: ako je novija sesija mijenjala istu stvar, gleda se samo ona.
         foreach (var s in SessionStore.LoadActive())
             foreach (var c in s.Changes)
-                foreach (var a in c.Applied.Where(a => a.Type == "RegValue"))
+                foreach (var a in c.Applied)
                 {
-                    if (!seen.Add(a.Path + "|" + a.Name)) continue;
-                    var kind = Enum.TryParse<RegistryValueKind>(a.Kind, out var k) ? k : RegistryValueKind.DWord;
-                    if (!Reg.Matches(a.Path, a.Name, a.Value, kind)) list.Add(new Drift(s, c, a));
+                    if (!seen.Add(a.Type + "|" + a.Path + "|" + a.Name)) continue;
+                    switch (a.Type)
+                    {
+                        case "RegValue":
+                            var kind = Enum.TryParse<RegistryValueKind>(a.Kind, out var k) ? k : RegistryValueKind.DWord;
+                            if (!Reg.Matches(a.Path, a.Name, a.Value, kind))
+                                list.Add(new Drift(s, c, a, $"{c.Category} › {c.Title}: vrijednost {a.Path}\\{(string.IsNullOrEmpty(a.Name) ? "(zadano)" : a.Name)} je vraćena"));
+                            break;
+                        case "Service":
+                            var start = Reg.Get($@"HKLM\SYSTEM\CurrentControlSet\Services\{a.Name}", "Start");
+                            var want = a.Value switch { "disabled" => 4, "demand" => 3, "auto" or "delayed-auto" => 2, _ => -1 };
+                            if (start is int st && want > 0 && st != want && !(want == 3 && st == 4))
+                                list.Add(new Drift(s, c, a, $"{c.Category} › {c.Title}: servis {a.Name} je ponovno uključen"));
+                            break;
+                        case "Appx":
+                            appx.Add((s, c, a));
+                            break;
+                    }
                 }
+
+        if (appx.Count > 0)
+        {
+            var names = string.Join(",", appx.Select(x => Proc.Quote(x.Item3.Name)).Distinct());
+            var r = await Proc.PowerShellAsync("$n=@(" + names + "); Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue | Where-Object { $n -contains $_.Name } | ForEach-Object { $_.Name }", 120);
+            var back = r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var (s, c, a) in appx.Where(x => back.Contains(x.Item3.Name)))
+                list.Add(new Drift(s, c, a, $"{c.Category} › {c.Title}: aplikacija {a.Name} je ponovno instalirana"));
+        }
         return list;
     }
 
-    public static void Reapply(IEnumerable<Drift> drifts)
+    public static async Task ReapplyAsync(IEnumerable<Drift> drifts, Action<string> say)
     {
+        var appx = new List<string>();
         foreach (var d in drifts)
         {
             try
             {
-                var (hive, sub) = Reg.Split(d.Value.Path);
-                using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
-                using var k = root.CreateSubKey(sub, true);
-                var kind = Enum.Parse<RegistryValueKind>(d.Value.Kind);
-                k.SetValue(d.Value.Name, Reg.Deserialize(d.Value.Value, kind), kind);
+                switch (d.Value.Type)
+                {
+                    case "RegValue":
+                    {
+                        var (hive, sub) = Reg.Split(d.Value.Path);
+                        using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+                        using var k = root.CreateSubKey(sub, true);
+                        var kind = Enum.Parse<RegistryValueKind>(d.Value.Kind);
+                        k.SetValue(d.Value.Name, Reg.Deserialize(d.Value.Value, kind), kind);
+                        say("  ✓ " + d.Description.Replace(" je vraćena", " ponovno postavljena"));
+                        break;
+                    }
+                    case "Service":
+                        await Proc.CmdAsync($"sc config \"{d.Value.Name}\" start= {d.Value.Value}", 60);
+                        say($"  ✓ Servis {d.Value.Name} ponovno postavljen");
+                        break;
+                    case "Appx":
+                        appx.Add(d.Value.Name);
+                        break;
+                }
             }
-            catch (Exception ex) { Log.Error("Guard.Reapply", ex); }
+            catch (Exception ex) { Log.Error("Guard.Reapply", ex); say("  ⚠ " + ex.Message); }
+        }
+        if (appx.Count > 0)
+        {
+            var list = string.Join(",", appx.Distinct().Select(Proc.Quote));
+            await Proc.PowerShellAsync("foreach ($n in @(" + list + ")) { Get-AppxPackage -AllUsers -Name $n -ErrorAction SilentlyContinue | ForEach-Object { try { Remove-AppxPackage -Package $_.PackageFullName -AllUsers -ErrorAction Stop } catch { Remove-AppxPackage -Package $_.PackageFullName -ErrorAction SilentlyContinue } } }", 900);
+            foreach (var a in appx.Distinct()) say($"  ✓ Aplikacija {a} ponovno uklonjena");
         }
     }
 }

@@ -164,6 +164,24 @@ public sealed class DriverProvider : ICategoryProvider
         }).Take(12).ToList();
     }
 
+    /// <summary>Nakon pretrage označi ima li uređaj noviji driver od trenutnog.</summary>
+    public static void UpdateStatus(ItemModel item, List<ChoiceModel> choices)
+    {
+        var d = (Device)item.Tag;
+        var cur = ParseVer(d.DriverVersion);
+        var best = choices.Where(c => c.Tag is DriverOption o && o.Kind != "cache")
+            .OrderByDescending(c => ParseVer(((DriverOption)c.Tag).Version)).FirstOrDefault();
+        if (best == null) { item.SetStatus("Nije pronađeno", "neutral", "Na Update Catalogu i u lokalnoj mapi nije pronađen driver za ovaj uređaj."); return; }
+        var bv = ParseVer(((DriverOption)best.Tag).Version);
+        if (d.DriverVersion == null || bv > cur)
+        {
+            item.SetStatus("Novija verzija", "ok", $"Dostupna je novija verzija drivera: {best.Label} (trenutno: {d.DriverVersion ?? "nema drivera"}).");
+            item.DefaultChoice = best.Id;
+            item.Rec = true;
+        }
+        else item.SetStatus("Najnovija", "neutral", $"Instalirana verzija {d.DriverVersion} je najnovija pronađena.");
+    }
+
     public static Version ParseVer(string v) => Version.TryParse(Regex.Match(v ?? "", @"\d+(\.\d+){1,3}").Value, out var r) ? r : new Version(0, 0);
 
     public async Task ApplyAsync(ItemModel item, ChoiceModel choice, Recorder rec)

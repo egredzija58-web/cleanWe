@@ -82,6 +82,8 @@ public sealed class TweakDef
     public List<CommandDef> Commands { get; set; } = new();
     public List<FirewallDef> Firewall { get; set; } = new();
     public string Special { get; set; }
+    /// <summary>Posebna provjera stanja (hiber, power, dns, guard, nvtel, defender-rt, defcloud, firewall, tamper, onedrive).</summary>
+    public string Check { get; set; }
     public bool ExplorerRestart { get; set; }
     public string NotReversible { get; set; }
     public string ChoiceLabel { get; set; }
@@ -141,6 +143,16 @@ public sealed class TweakProvider : ICategoryProvider
         var t = (TweakDef)item.Tag;
         if (t.InfoOnly) return;
 
+        if (t.Special == "defender-rt")
+        {
+            var tp = await Proc.PowerShellAsync("try { (Get-MpComputerStatus -ErrorAction Stop).IsTamperProtected } catch { 'X' }", 60);
+            if (tp.Output.Trim().StartsWith("True", StringComparison.OrdinalIgnoreCase))
+            {
+                Proc.OpenUrl("windowsdefender://threatsettings");
+                throw new Exception("Uključena je „Zaštita od neovlaštenih promjena” (Tamper Protection). Otvorio sam Sigurnost sustava Windows: isključite je ondje pa ponovno kliknite Primijeni.");
+            }
+        }
+
         foreach (var r in t.Registry)
         {
             var path = r.Path.Replace("{USER}", Environment.UserName);
@@ -176,10 +188,151 @@ public sealed class TweakProvider : ICategoryProvider
             case "onedrive": await Specials.RemoveOneDriveAsync(rec); break;
             case "guard": await Specials.InstallGuardAsync(rec); break;
             case "temp": await Specials.CleanTempAsync(rec); break;
+            case "defender-rt":
+                await Proc.PowerShellAsync("Set-MpPreference -DisableRealtimeMonitoring $true", 120);
+                rec.UndoPowerShell("Set-MpPreference -DisableRealtimeMonitoring $false");
+                rec.Say("  Skeniranje u stvarnom vremenu je isključeno.");
+                break;
         }
 
         if (!string.IsNullOrEmpty(t.NotReversible)) rec.NotReversible(t.NotReversible);
         if (t.ExplorerRestart) rec.NeedsExplorerRestart = true;
+    }
+
+
+    // ───────────── Provjera stanja na računalu ─────────────
+
+    private const string HighPerf = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
+
+    public async Task ScanAsync(List<ItemModel> items)
+    {
+        var defs = items.Select(i => i.Tag).OfType<TweakDef>().ToList();
+        var appx = defs.SelectMany(d => d.Appx).Distinct().ToList();
+        var tasks = defs.SelectMany(d => d.Tasks).Distinct().ToList();
+        var fw = defs.SelectMany(d => d.Firewall).Select(f => f.Name).Distinct().ToList();
+        var checks = defs.Select(d => d.Check).Where(c => c != null).ToHashSet();
+
+        var ps = new System.Text.StringBuilder();
+        if (appx.Count > 0)
+            ps.Append("$n=@(" + string.Join(",", appx.Select(Proc.Quote)) + "); Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue | Where-Object { $n -contains $_.Name } | ForEach-Object { 'APPX|' + $_.Name }; ");
+        foreach (var t in tasks)
+        {
+            var i = t.LastIndexOf('\\');
+            ps.Append($"$x=Get-ScheduledTask -TaskPath {Proc.Quote(t[..(i + 1)])} -TaskName {Proc.Quote(t[(i + 1)..])} -ErrorAction SilentlyContinue; if($x){{ 'TASK|{t.Replace("'", "''")}|' + $x.State }}; ");
+        }
+        foreach (var f in fw)
+            ps.Append($"if(Get-NetFirewallRule -DisplayName {Proc.Quote(f)} -ErrorAction SilentlyContinue){{ 'FW|{f.Replace("'", "''")}' }}; ");
+        if (checks.Overlaps(new[] { "defender-rt", "defcloud" }))
+            ps.Append("try { $m=Get-MpPreference -ErrorAction Stop; 'DEFRT|' + $m.DisableRealtimeMonitoring; 'DEFMAPS|' + $m.MAPSReporting } catch {}; ");
+        if (checks.Contains("tamper"))
+            ps.Append("try { 'TAMPER|' + (Get-MpComputerStatus -ErrorAction Stop).IsTamperProtected } catch {}; ");
+        if (checks.Contains("firewall"))
+            ps.Append("try { 'FWON|' + @(Get-NetFirewallProfile -ErrorAction Stop | Where-Object Enabled).Count } catch {}; ");
+        if (checks.Contains("nvtel"))
+            ps.Append("$a=@(Get-ScheduledTask -TaskName 'NvTmRep*' -ErrorAction SilentlyContinue); 'NVT|' + $a.Count + '|' + @($a | Where-Object State -ne 'Disabled').Count; ");
+        if (checks.Contains("dns"))
+            ps.Append("Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object Status -eq 'Up' | ForEach-Object { 'DNS|' + ((Get-DnsClientServerAddress -InterfaceIndex $_.ifIndex -AddressFamily IPv4).ServerAddresses -join ',') }; ");
+        if (checks.Contains("guard"))
+            ps.Append("if(Get-ScheduledTask -TaskPath '\\cleanWe\\' -TaskName 'Guard' -ErrorAction SilentlyContinue){ 'GUARD|1' }; ");
+
+        var lines = new List<string>();
+        if (ps.Length > 0) lines = (await Proc.PowerShellAsync(ps.ToString(), 180)).Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        string Get(string key) => lines.FirstOrDefault(l => l.StartsWith(key + "|"))?[(key.Length + 1)..];
+        var installedAppx = lines.Where(l => l.StartsWith("APPX|")).Select(l => l[5..]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var taskState = lines.Where(l => l.StartsWith("TASK|")).Select(l => l.Split('|')).Where(p => p.Length == 3).ToDictionary(p => p[1], p => p[2], StringComparer.OrdinalIgnoreCase);
+        var fwRules = lines.Where(l => l.StartsWith("FW|")).Select(l => l[3..]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        string power = null;
+        if (checks.Contains("power")) power = (await Proc.CmdAsync("powercfg /getactivescheme", 30)).Output;
+
+        foreach (var item in items)
+        {
+            if (item.Tag is not TweakDef t) continue;
+            item.SetStatus(null, "neutral", null);
+            try { Evaluate(item, t); } catch (Exception ex) { Log.Error("Scan " + t.Id, ex); }
+        }
+
+        // Paketi: aktivni ako su aktivne sve njihove stavke.
+        foreach (var p in items.Where(i => i.Preset != null))
+        {
+            var members = items.Where(i => p.Preset.Contains(i.Id)).ToList();
+            var on = members.Count(m => m.Status == "Aktivno");
+            if (on == members.Count) p.SetStatus("Aktivno", "ok", "Aktivno — sve promjene iz paketa već su primijenjene.");
+            else if (on == 0) p.SetStatus("Neaktivno", "neutral", "Neaktivno — nijedna promjena iz paketa nije primijenjena.");
+            else p.SetStatus("Djelomično", "warn", $"Djelomično — primijenjeno {on} od {members.Count} promjena iz paketa.");
+        }
+
+        void Evaluate(ItemModel item, TweakDef t)
+        {
+            void Active(bool on, string extra = null) => item.SetStatus(on ? "Aktivno" : "Neaktivno", on ? "ok" : "neutral",
+                on ? "Aktivno — promjena je već primijenjena na ovom računalu." + extra : "Neaktivno — promjena još nije primijenjena." + extra);
+
+            switch (t.Check)
+            {
+                case "hiber": Active(Reg.Get(@"HKLM\SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled") is int h && h == 0); return;
+                case "power": Active(power?.Contains(HighPerf, StringComparison.OrdinalIgnoreCase) == true); return;
+                case "guard": Active(Get("GUARD") != null); return;
+                case "defender-rt": Active(Get("DEFRT")?.StartsWith("True", StringComparison.OrdinalIgnoreCase) == true); return;
+                case "defcloud": Active(Get("DEFMAPS") == "0"); return;
+                case "firewall": Active(Get("FWON") == "0"); return;
+                case "tamper":
+                    var tp = Get("TAMPER");
+                    if (tp == null) return;
+                    var on = tp.StartsWith("True", StringComparison.OrdinalIgnoreCase);
+                    item.SetStatus(on ? "Uključena" : "Isključena", on ? "ok" : "warn", on ? "Zaštita od neovlaštenih promjena je uključena." : "Zaštita od neovlaštenih promjena je isključena.");
+                    return;
+                case "nvtel":
+                    var nv = Get("NVT")?.Split('|');
+                    if (nv == null || nv[0] == "0") { item.SetStatus("Nije potrebno", "neutral", "NVIDIA zadaci za telemetriju nisu pronađeni na ovom računalu."); return; }
+                    Active(nv.Length > 1 && nv[1] == "0");
+                    return;
+                case "onedrive":
+                    var od = new[]
+                    {
+                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\OneDrive\OneDrive.exe"),
+                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft OneDrive\OneDrive.exe")
+                    }.Any(File.Exists);
+                    item.SetStatus(od ? "Instalirano" : "Deinstalirano", od ? "neutral" : "ok", od ? "Instalirano — može se ukloniti." : "Već je deinstalirano.");
+                    return;
+                case "dns":
+                    var dns = lines.Where(l => l.StartsWith("DNS|")).Select(l => l[4..]).ToList();
+                    var match = t.Choices?.FirstOrDefault(c => c.Servers.Any(sv => dns.Any(d => d.Contains(sv))));
+                    Active(match != null, match != null ? $" ({match.Label})" : "");
+                    return;
+            }
+
+            if (t.Appx.Count > 0)
+            {
+                var inst = t.Appx.Where(installedAppx.Contains).ToList();
+                if (inst.Count == 0) item.SetStatus("Deinstalirano", "ok", "Već je uklonjeno s računala.");
+                else item.SetStatus("Instalirano", "neutral", "Instalirano — može se ukloniti: " + string.Join(", ", inst));
+                return;
+            }
+
+            var results = new List<bool>();
+            foreach (var r in t.Registry.Where(r => !r.Delete))
+            {
+                var kind = Reg.ParseKind(r.Type);
+                results.Add(Reg.Matches(r.Path.Replace("{USER}", Environment.UserName), r.Name ?? "", Reg.Serialize(ConvertValue(r.Value, kind), kind), kind));
+            }
+            foreach (var sv in t.Services)
+            {
+                var start = Reg.Get($@"HKLM\SYSTEM\CurrentControlSet\Services\{sv.Name}", "Start");
+                if (start is not int st) continue; // servis ne postoji
+                var want = sv.Startup.ToLowerInvariant() switch { "disabled" => 4, "manual" => 3, _ => 2 };
+                results.Add(st == want || (want == 3 && st == 4));
+            }
+            foreach (var task in t.Tasks)
+                if (taskState.TryGetValue(task, out var state)) results.Add(state == "Disabled");
+            foreach (var f in t.Firewall)
+                if (!string.IsNullOrEmpty(f.Service) || File.Exists(Environment.ExpandEnvironmentVariables(f.Program ?? ""))) results.Add(fwRules.Contains(f.Name));
+
+            if (results.Count == 0) return; // radnja bez stanja (SFC, čišćenje…)
+            var ok = results.Count(x => x);
+            if (ok == results.Count) Active(true);
+            else if (ok == 0) Active(false);
+            else item.SetStatus("Djelomično", "warn", $"Djelomično — primijenjeno {ok} od {results.Count} dijelova ove promjene (možda ih je Windows vratio).");
+        }
     }
 
     private static object ConvertValue(JsonElement v, RegistryValueKind kind)
@@ -227,6 +380,7 @@ public static class Services
         rec.Say($"  Servis {name} → {startup}");
         var r = await Proc.CmdAsync($"sc config \"{name}\" start= {target}", 60);
         if (r.Ok && prev != null) rec.UndoCommand($"sc config \"{name}\" start= {prev}");
+        if (r.Ok) rec.Change.Applied.Add(new UndoStep { Type = "Service", Name = name, Value = target });
         if (target == "disabled") await Proc.CmdAsync($"sc stop \"{name}\"", 60);
     }
 }
@@ -275,7 +429,12 @@ public static class Appx
         var removed = new List<string>();
         foreach (var line in r.Output.Split('\n', StringSplitOptions.TrimEntries))
         {
-            if (line.StartsWith("REMOVED|")) { removed.Add(line[8..]); rec.Say("  Uklonjeno: " + line[8..]); }
+            if (line.StartsWith("REMOVED|"))
+            {
+                removed.Add(line[8..]);
+                rec.Say("  Uklonjeno: " + line[8..]);
+                rec.Change.Applied.Add(new UndoStep { Type = "Appx", Name = line[8..] });
+            }
             else if (line.StartsWith("FAILED|")) rec.Say("  ⚠ Nije uklonjeno: " + line[7..]);
         }
         if (removed.Count > 0)

@@ -13,7 +13,7 @@
     <RootNamespace>CleanWe</RootNamespace>
     <ApplicationIcon>Assets\cleanWe.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>cleanWe</Product>
     <Company>cleanWe</Company>
     <Description>cleanWe — debloat, privatnost, driveri i održavanje Windowsa</Description>

@@ -27,6 +27,16 @@ public sealed class ItemModel
     public bool InfoOnly { get; set; }
     public string Link { get; set; }
     public object Tag { get; set; }
+
+    /// <summary>Stanje na računalu: Aktivno, Neaktivno, Deinstalirano, Instalirano… (prikazuje se lijevo od oznake).</summary>
+    public string Status { get; set; }
+    public string StatusTone { get; set; } = "neutral";
+    public string StatusDetail { get; set; }
+
+    public void SetStatus(string status, string tone, string detail)
+    {
+        Status = status; StatusTone = tone; StatusDetail = detail;
+    }
 }
 
 public sealed class ChoiceModel
@@ -57,5 +67,7 @@ public interface ICategoryProvider
     string Description { get; }
     Task<List<ItemModel>> LoadAsync();
     Task<List<ChoiceModel>> LoadChoicesAsync(ItemModel item) => Task.FromResult(item.Choices);
+    /// <summary>Provjerava stanje stavki na računalu (poziva se pri svakom otvaranju kategorije).</summary>
+    Task ScanAsync(List<ItemModel> items) => Task.CompletedTask;
     Task ApplyAsync(ItemModel item, ChoiceModel choice, Recorder rec);
 }

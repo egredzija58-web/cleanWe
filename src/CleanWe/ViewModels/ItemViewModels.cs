@@ -63,6 +63,10 @@ public sealed class ItemViewModel : ObservableObject
     public string Badge { get => Model.Badge; set { Model.Badge = value; Raise(); Raise(nameof(HasBadge)); } }
     public string Tone => Model.Tone;
     public bool HasBadge => !string.IsNullOrEmpty(Model.Badge);
+    public string Status => Model.Status;
+    public string StatusTone => Model.StatusTone;
+    public bool HasStatus => !string.IsNullOrEmpty(Model.Status);
+    public void RefreshStatus() { Raise(nameof(Status)); Raise(nameof(StatusTone)); Raise(nameof(HasStatus)); }
     public bool IsPreset => Model.Preset != null;
     public bool HasBox => !Model.InfoOnly && !Category.IsSettings;
 
@@ -101,7 +105,7 @@ public sealed class ItemViewModel : ObservableObject
 
     public void RefreshTone()
     {
-        Raise(nameof(Tone));
+        Raise(nameof(Tone)); Raise(nameof(StatusTone));
         if (Choices != null) foreach (var c in Choices) c.RefreshTone();
     }
 }

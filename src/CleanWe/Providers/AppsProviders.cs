@@ -4,44 +4,6 @@ using Microsoft.Win32;
 
 namespace CleanWe.Providers;
 
-public sealed class AppDef
-{
-    public string Id { get; set; }
-    public string Title { get; set; }
-    public string Badge { get; set; }
-    public string What { get; set; }
-    public bool Rec { get; set; }
-}
-
-/// <summary>Instalacija programa preko wingeta.</summary>
-public sealed class InstallProvider : ICategoryProvider
-{
-    public string Id => "apps";
-    public string Name => "Instalacija programa";
-    public string Group => "Programi";
-    public string Icon => "M12 3v12M7 10l5 5 5-5M4 19h16";
-    public string Description => "Označite programe koje želite. Instaliraju se automatski preko wingeta, uvijek u najnovijoj verziji.";
-
-    public Task<List<ItemModel>> LoadAsync()
-    {
-        var apps = Json.Embedded<List<AppDef>>("apps.json");
-        return Task.FromResult(apps.Select(a => new ItemModel
-        {
-            Id = "app:" + a.Id, Title = a.Title, Sub = a.Id, Mono = true, Badge = a.Badge, Tone = "info", Rec = a.Rec, What = a.What,
-            Facts = new() { new[] { "Izvor", "winget (Microsoftov upravitelj paketa)" }, new[] { "Može se vratiti", "Da, deinstalacijom" } },
-            Tech = new() { $"winget install -e --id {a.Id}" }, Tag = a
-        }).ToList());
-    }
-
-    public async Task ApplyAsync(ItemModel item, ChoiceModel choice, Recorder rec)
-    {
-        var a = (AppDef)item.Tag;
-        var r = await Proc.CmdAsync($"winget install -e --id {a.Id} --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", 3600, l => { if (!string.IsNullOrWhiteSpace(l) && l.Trim().Length > 2) rec.Say("    " + l.Trim()); });
-        if (r.ExitCode == -1) throw new Exception("winget nije pronađen. Instalirajte „App Installer” iz Microsoft Storea.");
-        rec.UndoCommand($"winget uninstall -e --id {a.Id} --silent --accept-source-agreements --disable-interactivity");
-    }
-}
-
 /// <summary>Deinstalacija instaliranih programa.</summary>
 public sealed class UninstallProvider : ICategoryProvider
 {
@@ -107,6 +69,7 @@ public sealed class UninstallProvider : ICategoryProvider
             return new ItemModel
             {
                 Id = "un:" + e.Key, Title = e.Name, Sub = string.IsNullOrEmpty(sub) ? e.Version : sub,
+                Status = "Instalirano", StatusTone = "neutral", StatusDetail = "Instalirano — može se deinstalirati.",
                 Badge = bloat ? "Preporučeno" : risky ? "Oprez" : "", Tone = bloat ? "ok" : "warn", Rec = bloat,
                 What = risky
                     ? "Ovaj paket koriste drugi programi ili Windows. Uklanjanje može uzrokovati da neki programi prestanu raditi. Preporučujemo ga ostaviti ako niste sigurni."
@@ -213,12 +176,14 @@ public sealed class StartupProvider : ICategoryProvider
             string company = null;
             try { if (e.Exe != null && File.Exists(e.Exe)) company = FileVersionInfo.GetVersionInfo(e.Exe).CompanyName; } catch { }
             var keep = (company ?? "").Contains("Realtek", StringComparison.OrdinalIgnoreCase) || (e.Name ?? "").Contains("SecurityHealth", StringComparison.OrdinalIgnoreCase);
-            var badge = e.Broken ? "Pokvaren unos" : !e.Enabled ? "Isključeno" : keep ? "Ostavite" : "Uključeno";
-            var tone = e.Broken ? "bad" : !e.Enabled ? "info" : keep ? "info" : "warn";
+            var badge = e.Broken ? "Pokvaren unos" : keep ? "Ostavite" : "";
+            var tone = e.Broken ? "bad" : "info";
             return new ItemModel
             {
                 Id = "st:" + e.Source + ":" + e.Name, Title = e.Name, Sub = $"{e.Source}{(company != null ? " · " + company : "")}",
                 Badge = badge, Tone = tone, Rec = e.Broken,
+                Status = e.Enabled ? "Aktivno" : "Neaktivno", StatusTone = e.Enabled ? "warn" : "neutral",
+                StatusDetail = e.Enabled ? "Aktivno — program se pokreće s Windowsom." : "Neaktivno — program je isključen iz pokretanja.",
                 What = e.Broken
                     ? "Unos pokazuje na program koji više ne postoji na računalu. Windows pri svakom pokretanju pokušava otvoriti nepostojeću datoteku. Sigurno ga je ukloniti."
                     : keep ? "Ovaj program je dio drivera ili sigurnosti sustava. Preporučujemo ga ostaviti uključenim ili samo odgoditi."
@@ -359,8 +324,8 @@ public sealed class StartupProvider : ICategoryProvider
 public sealed class AppPowerProvider : ICategoryProvider
 {
     public string Id => "apppower";
-    public string Name => "Snaga po programu";
-    public string Group => "Programi";
+    public string Name => "Performanse aplikacija";
+    public string Group => "Sustav";
     public string Icon => "M5 18h14M7 18V9M12 18V5M17 18v-6";
     public string Description => "Svakom programu ili igri dodijelite način rada. Windows tada tom programu daje snažniju grafičku karticu, ne usporava ga zbog štednje energije i daje mu prednost na procesoru. Programe dodajete tipkom „Dodaj program…”.";
 
@@ -393,7 +358,7 @@ public sealed class AppPowerProvider : ICategoryProvider
             if (string.IsNullOrWhiteSpace(title)) title = Path.GetFileNameWithoutExtension(p);
             return new ItemModel
             {
-                Id = "pw:" + p, Title = title, Sub = p, Badge = label, Tone = mode is "high" or "max" ? "ok" : "info",
+                Id = "pw:" + p, Title = title, Sub = p, Status = label, StatusTone = mode is "high" or "max" ? "ok" : "neutral", StatusDetail = $"Trenutni način rada: {label}",
                 What = $"Program trenutno radi u načinu „{label}”. Odaberite novi način i kliknite Primijeni.",
                 Facts = new() { new[] { "Trenutno", label }, new[] { "Datoteka", Path.GetFileName(p) } },
                 Tech = new() { GpuKey, "GpuPreference=2;", $"powercfg /powerthrottling disable /path \"{p}\"", $"IFEO\\{Path.GetFileName(p)}\\PerfOptions  CpuPriorityClass = 3" },

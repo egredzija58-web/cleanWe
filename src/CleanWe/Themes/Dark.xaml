@@ -35,4 +35,6 @@
     <SolidColorBrush x:Key="Tone.bad.Fg" Color="#F5A9A2"/>
     <SolidColorBrush x:Key="Tone.info.Bg" Color="#1F2D44"/>
     <SolidColorBrush x:Key="Tone.info.Fg" Color="#A8C5F2"/>
+    <SolidColorBrush x:Key="Tone.neutral.Bg" Color="#424242"/>
+    <SolidColorBrush x:Key="Tone.neutral.Fg" Color="#D0D0D0"/>
 </ResourceDictionary>

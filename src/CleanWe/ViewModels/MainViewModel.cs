@@ -26,8 +26,10 @@ public sealed class ConfirmLine
 
 public sealed class MainViewModel : ObservableObject
 {
-    private static readonly string[] GroupOrder = { "Čišćenje", "Privatnost", "Sustav", "Programi", "Sigurnost" };
-    private static readonly HashSet<string> Dynamic = new() { "startup", "uninstall", "drivers", "apppower", "check" };
+    private static readonly string[] GroupOrder = { "Čišćenje", "Privatnost", "Sustav", "Zaštita i vraćanje" };
+    private static readonly HashSet<string> Dynamic = new() { "startup", "uninstall", "drivers", "apppower", "check", "notify" };
+    /// <summary>Kategorije koje se pri svakom otvaranju učitaju iznova (ako ništa nije označeno), da stanje bude svježe.</summary>
+    private static readonly HashSet<string> Rescan = new() { "startup", "uninstall", "apppower", "notify", "check" };
 
     public ObservableCollection<NavGroup> NavGroups { get; } = new();
     public CategoryViewModel SettingsCategory { get; }
@@ -43,12 +45,11 @@ public sealed class MainViewModel : ObservableObject
     public MainViewModel()
     {
         var providers = new List<ICategoryProvider>();
-        providers.AddRange(TweakProvider.File.Categories.Select(c => new TweakProvider(c)));
+        providers.AddRange(TweakProvider.File.Categories.Select(c => c.Id == "notify" ? (ICategoryProvider)new NotificationsProvider(c) : new TweakProvider(c)));
         providers.Add(new UninstallProvider());
         providers.Add(new StartupProvider());
         providers.Add(new DriverProvider());
         providers.Add(new ChecksProvider());
-        providers.Add(new InstallProvider());
         providers.Add(new AppPowerProvider());
 
         foreach (var p in providers)
@@ -56,7 +57,7 @@ public sealed class MainViewModel : ObservableObject
 
         _sessionsCategory = new CategoryViewModel
         {
-            Id = "sessions", Name = "Sesije i vraćanje", Group = "Sigurnost", IsSessions = true,
+            Id = "sessions", Name = "Sesije i vraćanje", Group = "Zaštita i vraćanje", IsSessions = true,
             Icon = "M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2",
             Description = "Svaki put kad kliknete Primijeni, cleanWe sve promjene zapiše kao jednu sesiju. Ovdje ih možete poništiti. Možete i ručno napraviti točku vraćanja sustava."
         };
@@ -69,7 +70,7 @@ public sealed class MainViewModel : ObservableObject
             Description = "Postavke programa cleanWe. Promjene se primjenjuju odmah, bez tipke Primijeni."
         };
 
-        var order = new[] { "debloat", "uninstall", "startup", "privacy", "network", "perf", "look", "drivers", "system", "check", "apps", "apppower", "sessions" };
+        var order = new[] { "debloat", "uninstall", "startup", "privacy", "network", "perf", "apppower", "look", "notify", "drivers", "system", "check", "security", "sessions" };
         foreach (var g in GroupOrder)
             NavGroups.Add(new NavGroup { Name = g, Categories = _all.Where(c => c.Group == g).OrderBy(c => Array.IndexOf(order, c.Id)).ToList() });
 
@@ -86,6 +87,7 @@ public sealed class MainViewModel : ObservableObject
 
     public RelayCommand SelectCategoryCommand => new(p => Select((CategoryViewModel)p));
     public RelayCommand ToggleItemCommand => new(p => Toggle((ItemViewModel)p));
+    public RelayCommand FocusItemCommand => new(p => Focus((ItemViewModel)p));
     public RelayCommand PickChoiceCommand => new(p => PickChoice((ChoiceViewModel)p));
     public RelayCommand PickSessionCommand => new(p => PickSession((SessionViewModel)p));
 
@@ -99,6 +101,9 @@ public sealed class MainViewModel : ObservableObject
 
         if (cat.IsSessions) { await LoadSessionsAsync(); return; }
         if (cat.IsSettings) { cat.Items ??= BuildSettings(cat); }
+
+        // Svježe stanje: dinamične kategorije se učitaju iznova ako u njima ništa nije označeno.
+        if (cat.Loaded && Rescan.Contains(cat.Id) && !cat.Items.Any(i => i.IsChecked)) cat.Items = null;
 
         if (!cat.Loaded)
         {
@@ -120,11 +125,27 @@ public sealed class MainViewModel : ObservableObject
         foreach (var i in cat.Items) Items.Add(i);
         RaiseHeader();
         if (Items.Count > 0) Focus(Items[0]);
+        await ScanAsync(cat);
+    }
+
+    private bool _scanning;
+    public bool IsScanning { get => _scanning; set => Set(ref _scanning, value); }
+
+    /// <summary>Provjerava što je na računalu već aktivno, neaktivno ili deinstalirano.</summary>
+    private async Task ScanAsync(CategoryViewModel cat)
+    {
+        if (cat.Provider == null || cat.Items == null) return;
+        IsScanning = true;
+        try { await cat.Provider.ScanAsync(cat.Items.Select(i => i.Model).ToList()); }
+        catch (Exception ex) { Log.Error("Scan " + cat.Id, ex); }
+        finally { IsScanning = false; }
+        foreach (var i in cat.Items) i.RefreshStatus();
+        if (_focused != null && cat.Items.Contains(_focused)) BuildInfo(_focused);
     }
 
     private void Toggle(ItemViewModel item)
     {
-        if (item.Model.InfoOnly || item.Category.IsSettings) { Focus(item); return; }
+        if (!item.HasBox) { Focus(item); return; }
         if (item.IsPreset)
         {
             var members = item.Category.Items.Where(i => item.Model.Preset.Contains(i.Id)).ToList();
@@ -167,8 +188,8 @@ public sealed class MainViewModel : ObservableObject
         var item = _focused;
         if (item?.Choices == null || !item.Choices.Contains(c)) return;
         item.Select(c);
+        // Kvačicu postavlja samo korisnik; izbor desno samo određuje što će se napraviti.
         if (item.Category.IsSettings) { ApplySetting(item.Id, c.Model.Id); item.Badge = c.Label; }
-        else if (!item.IsChecked) { item.IsChecked = true; UpdateTotals(); }
     }
 
     private void BuildInfo(ItemViewModel item)
@@ -178,7 +199,8 @@ public sealed class MainViewModel : ObservableObject
         {
             Head = item.Category.IsSettings ? "O ovoj postavci" : "Što ova promjena radi",
             Title = m.Title, Badge = item.Category.IsSettings ? null : m.Badge, Tone = m.Tone, What = m.What,
-            Facts = m.Facts.Where(f => f.Length >= 2).Select(f => new FactViewModel { K = f[0], V = f[1] }).ToList(),
+            Facts = (m.StatusDetail != null ? new[] { new FactViewModel { K = "Stanje", V = m.StatusDetail } } : Array.Empty<FactViewModel>())
+                    .Concat(m.Facts.Where(f => f.Length >= 2).Select(f => new FactViewModel { K = f[0], V = f[1] })).ToList(),
             ChoiceLabel = item.ChoicesLoading ? "Tražim verzije drivera…" : item.HasChoices ? m.ChoiceLabel : m.LazyChoices ? "Nije pronađena nijedna verzija" : m.ChoiceLabel,
             Item = item,
             HistoryLabel = m.HistoryLabel,
@@ -233,7 +255,7 @@ public sealed class MainViewModel : ObservableObject
         UpdateTotals();
     });
 
-    public string RecommendedLabel => IsDrivers ? "Odaberi uređaje s problemom" : "Odaberi preporučeno";
+    public string RecommendedLabel => IsDrivers ? "Odaberi uređaje s problemom ili novijim driverom" : "Odaberi preporučeno";
 
     // Driveri
     public bool DriverSourceCatalog => AppSettings.Current.DriverSource != "local";
@@ -373,7 +395,50 @@ public sealed class MainViewModel : ObservableObject
     public bool BusyDone { get => _busyDone; set => Set(ref _busyDone, value); }
     private string _busyTitle;
     public string BusyTitle { get => _busyTitle; set => Set(ref _busyTitle, value); }
-    public RelayCommand CloseBusyCommand => new(() => { IsBusy = false; });
+    public RelayCommand CloseBusyCommand => new(() => { IsBusy = false; BusyActionLabel = null; });
+
+    private string _busyActionLabel;
+    public string BusyActionLabel { get => _busyActionLabel; set => Set(ref _busyActionLabel, value); }
+    private Func<Task> _busyAction;
+    public RelayCommand BusyActionCommand => new(async () =>
+    {
+        var a = _busyAction;
+        BusyActionLabel = null;
+        if (a != null) await a();
+    });
+
+    // ───────────── Driveri: ponovno skeniranje i traženje novijih verzija ─────────────
+
+    public RelayCommand RescanDriversCommand => new(async () =>
+    {
+        var cat = _all.First(c => c.Id == "drivers");
+        BusyLog.Clear(); BusyDone = false; BusyTitle = "Skeniram uređaje i tražim nove drivere…"; IsBusy = true;
+        Say("Windows ponovno traži uređaje…");
+        await Proc.CmdAsync("pnputil /scan-devices", 300);
+        cat.Items = null;
+        var models = await cat.Provider.LoadAsync();
+        cat.Items = models.Select(m => new ItemViewModel(m, cat)).ToList();
+        Say($"Pronađeno uređaja: {cat.Items.Count}");
+        var newer = 0;
+        foreach (var item in cat.Items)
+        {
+            Say($"▸ {item.Title} ({item.Sub})");
+            try
+            {
+                var choices = await cat.Provider.LoadChoicesAsync(item.Model);
+                DriverProvider.UpdateStatus(item.Model, choices);
+                item.SetChoices(choices);
+                item.ChoicesRequested = true;
+                item.RefreshStatus();
+                Say("  " + item.Model.StatusDetail);
+                if (item.Model.Status == "Novija verzija") newer++;
+            }
+            catch (Exception ex) { Say("  ⚠ " + ex.Message); }
+        }
+        Say(newer == 0 ? "Svi uređaji imaju najnovije pronađene drivere." : $"Noviji driver je dostupan za {newer} uređaj(a). Označite ih tipkom „Odaberi uređaje s novijim driverom”.");
+        BusyTitle = "Skeniranje je gotovo"; BusyDone = true;
+        if (Current == cat) Select(cat);
+    });
 
     private void Say(string line)
     {
@@ -640,20 +705,44 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand BannerCommand => new(async () => { var r = _bannerRun; Banner = null; if (r != null) await r(); });
     public RelayCommand CloseBannerCommand => new(() => Banner = null);
 
+    /// <summary>Otvara prozor procesa s popisom svega što je Windows vratio.</summary>
+    private void ShowDrift(List<Guard.Drift> drift)
+    {
+        BusyLog.Clear();
+        BusyTitle = "Windows je vratio neke promjene";
+        foreach (var g in drift.GroupBy(d => d.Session))
+        {
+            BusyLog.Add($"Sesija od {Text.DateTimeText(g.Key.When)}:");
+            foreach (var d in g) BusyLog.Add("  • " + d.Description);
+        }
+        BusyLog.Add("");
+        BusyLog.Add("Kliknite „Primijeni ponovno” da cleanWe ponovno postavi sve navedeno.");
+        BusyDone = true;
+        BusyActionLabel = "Primijeni ponovno";
+        _busyAction = async () =>
+        {
+            BusyDone = false;
+            BusyTitle = "Ponovno primjenjujem…";
+            await Guard.ReapplyAsync(drift, Say);
+            Say("Gotovo.");
+            BusyTitle = "Promjene su ponovno primijenjene";
+            BusyDone = true;
+            Banner = null;
+        };
+        IsBusy = true;
+    }
+
     public async Task StartupChecksAsync(bool guardMode)
     {
         try
         {
-            var drift = await Task.Run(Guard.Check);
+            var drift = await Guard.CheckAsync();
             if (drift.Count > 0)
             {
-                Banner = $"Windows je vratio {drift.Count} {(drift.Count == 1 ? "postavku" : drift.Count <= 4 ? "postavke" : "postavki")} koje je cleanWe promijenio (vjerojatno nakon ažuriranja).";
-                BannerAction = "Primijeni ponovno";
-                _bannerRun = async () =>
-                {
-                    await Task.Run(() => Guard.Reapply(drift));
-                    ShowToast("Postavke su ponovno primijenjene.");
-                };
+                Banner = $"Windows je vratio {drift.Count} {(drift.Count == 1 ? "promjenu" : drift.Count <= 4 ? "promjene" : "promjena")} koje je cleanWe napravio (vjerojatno nakon ažuriranja).";
+                BannerAction = "Prikaži";
+                _bannerRun = () => { ShowDrift(drift); return Task.CompletedTask; };
+                ShowDrift(drift);
                 return;
             }
             if (guardMode) { Application.Current.Shutdown(); return; }
