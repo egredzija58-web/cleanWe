@@ -334,7 +334,9 @@ public static class Catalog
             }
             if (result.Count >= 6) break;
         }
-        return result.OrderByDescending(r => r.Date ?? DateTime.MinValue).Take(10).ToList();
+        // Ista verzija se često objavljuje posebno za Windows 10 i 11 — prikazujemo je jednom.
+        return result.GroupBy(r => r.Version ?? r.UpdateId).Select(g => g.First())
+            .OrderByDescending(r => DriverProvider.ParseVer(r.Version)).ThenByDescending(r => r.Date ?? DateTime.MinValue).Take(10).ToList();
     }
 
     public static async Task DownloadAsync(string updateId, string folder, Action<string> say)

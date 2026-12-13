@@ -15,6 +15,7 @@ public partial class MainWindow : Window
         DataContext = _vm;
 
         StateChanged += (_, _) => FixMaximizedFrame();
+        SizeChanged += (_, _) => _vm.WindowWidth = ActualWidth;
         Loaded += (_, _) => FixMaximizedFrame();
         _vm.BusyLog.CollectionChanged += OnLogChanged;
         KeyDown += (_, e) =>

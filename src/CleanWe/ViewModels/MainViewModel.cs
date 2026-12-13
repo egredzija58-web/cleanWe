@@ -743,7 +743,17 @@ public sealed class MainViewModel : ObservableObject
         RefreshTones();
     }
 
-    public double Zoom => AppSettings.Current.Scale switch { "125" => 1.25, "150" => 1.5, _ => 1.0 };
+    private double _windowWidth = 1440;
+    /// <summary>Širina prozora; povećanje se ograničava da sučelju ostane barem 1100 px (inače stupci postanu preuski).</summary>
+    public double WindowWidth { set { _windowWidth = value; Raise(nameof(Zoom)); } }
+    public double Zoom
+    {
+        get
+        {
+            var want = AppSettings.Current.Scale switch { "125" => 1.25, "150" => 1.5, _ => 1.0 };
+            return Math.Max(1.0, Math.Min(want, _windowWidth / 1100.0));
+        }
+    }
 
     public void RefreshTones()
     {
