@@ -58,11 +58,11 @@
 
     <Style x:Key="Chip" TargetType="ButtonBase" BasedOn="{StaticResource Flat}">
         <Setter Property="Background" Value="{DynamicResource ChipBg}"/>
-        <Setter Property="Height" Value="36"/>
+        <Setter Property="Height" Value="40"/>
     </Style>
 
     <Style x:Key="Ghost" TargetType="ButtonBase" BasedOn="{StaticResource Flat}">
-        <Setter Property="Height" Value="36"/>
+        <Setter Property="Height" Value="40"/>
         <Setter Property="Foreground" Value="{DynamicResource Text}"/>
     </Style>
 

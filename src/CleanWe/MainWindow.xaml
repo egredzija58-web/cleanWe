@@ -214,7 +214,7 @@
                                 </StackPanel>
                             </Button>
                         </Border>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ScrollViewer PanningMode="VerticalFirst" PanningDeceleration="0.003" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding NavGroups}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:NavGroup}">
@@ -299,10 +299,10 @@
                         <TextBlock Text="{Binding CatName}" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource TextStrong}"/>
                         <TextBlock Text="{Binding CatDesc}" FontSize="15" Margin="0,6,0,0" LineHeight="22" TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}"/>
 
-                        <!-- Driveri: izvor -->
-                        <WrapPanel Margin="0,14,0,0" Visibility="{Binding IsDrivers, Converter={StaticResource Vis}}">
-                            <TextBlock Text="Izvor drivera:" FontSize="14" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                            <Border Background="{DynamicResource ChipBg}" CornerRadius="10" Padding="3" Margin="0,0,12,0">
+                        <!-- Driveri: izvor (red 1) -->
+                        <WrapPanel Margin="0,16,0,0" Visibility="{Binding IsDrivers, Converter={StaticResource Vis}}">
+                            <TextBlock Text="Izvor drivera:" FontSize="14" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,12,8"/>
+                            <Border Background="{DynamicResource ChipBg}" CornerRadius="10" Padding="3" Height="40" Margin="0,0,12,8">
                                 <StackPanel Orientation="Horizontal">
                                     <Button Content="Microsoft Update Catalog" Command="{Binding SourceCatalogCommand}" Height="34">
                                         <Button.Style>
@@ -310,6 +310,7 @@
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding DriverSourceCatalog}" Value="True">
                                                         <Setter Property="Background" Value="{DynamicResource SegOn}"/>
+                                                        <Setter Property="FontWeight" Value="Bold"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -321,6 +322,7 @@
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding DriverSourceLocal}" Value="True">
                                                         <Setter Property="Background" Value="{DynamicResource SegOn}"/>
+                                                        <Setter Property="FontWeight" Value="Bold"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -328,11 +330,13 @@
                                     </Button>
                                 </StackPanel>
                             </Border>
-                            <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource DividerStrong}" BorderThickness="1" CornerRadius="8" Padding="12,0" Height="36" Margin="0,0,8,0">
-                                <TextBlock Text="{Binding LocalFolderText}" FontFamily="{DynamicResource MonoFont}" FontSize="14" VerticalAlignment="Center"/>
-                            </Border>
-                            <Button Content="Odaberi mapu…" Command="{Binding ChooseFolderCommand}" Style="{StaticResource Chip}" Margin="0,0,8,0"/>
-                            <Button Content="Ponovno skeniraj i traži nove drivere" Command="{Binding RescanDriversCommand}" Style="{StaticResource Chip}" FontWeight="Bold"/>
+                            <!-- Mapa: samo kad je odabrana lokalna mapa -->
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Visibility="{Binding DriverSourceLocal, Converter={StaticResource Vis}}">
+                                <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12,0" Height="40" MaxWidth="360" Margin="0,0,8,0">
+                                    <TextBlock Text="{Binding LocalFolderText}" FontFamily="{DynamicResource MonoFont}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding LocalFolderText}"/>
+                                </Border>
+                                <Button Content="Odaberi mapu…" Command="{Binding ChooseFolderCommand}" Style="{StaticResource Chip}"/>
+                            </StackPanel>
                         </WrapPanel>
 
                         <!-- Performanse aplikacija: dodavanje -->
@@ -340,17 +344,12 @@
                             <Button Content="Dodaj program…" Command="{Binding AddProgramCommand}" Style="{StaticResource Chip}" FontWeight="Bold"/>
                         </StackPanel>
 
-                        <!-- Uobičajene akcije -->
-                        <DockPanel Margin="0,14,0,0" LastChildFill="True" Visibility="{Binding IsNormal, Converter={StaticResource Vis}}">
-                            <WrapPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                                <Button Content="{Binding RecommendedLabel}" Command="{Binding SelectRecommendedCommand}" Style="{StaticResource Chip}" Margin="0,0,8,0"/>
-                                <Button Content="Poništi odabir" Command="{Binding ClearCategoryCommand}" Style="{StaticResource Ghost}" Margin="0,0,8,0"/>
-                                <CheckBox Content="Prikaži sve uređaje" IsChecked="{Binding ShowAllDevices}" VerticalAlignment="Center" Margin="8,0,0,0"
-                                          Foreground="{DynamicResource Text}" Visibility="{Binding IsDrivers, Converter={StaticResource Vis}}"/>
-                                <Button Content="Osvježi" Command="{Binding RefreshCommand}" Style="{StaticResource Ghost}" Margin="8,0,0,0"/>
-                            </WrapPanel>
-                            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                                <Border CornerRadius="14" Height="28" Padding="10,0" Margin="0,0,16,0" Background="{DynamicResource AccentTint}"
+                        <!-- Uobičajene akcije (red 2) -->
+                        <DockPanel Margin="0,12,0,0" LastChildFill="True" Visibility="{Binding IsNormal, Converter={StaticResource Vis}}">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
+                                <CheckBox Content="Prikaži sve uređaje" IsChecked="{Binding ShowAllDevices}" VerticalAlignment="Center" Margin="0,0,16,0" Height="40" VerticalContentAlignment="Center"
+                                          Foreground="{DynamicResource Text}" FontSize="14" Visibility="{Binding IsDrivers, Converter={StaticResource Vis}}"/>
+                                <Border CornerRadius="14" Height="28" Padding="10,0" Margin="0,0,16,0" Background="{DynamicResource AccentTint}" VerticalAlignment="Center"
                                         Visibility="{Binding IsScanning, Converter={StaticResource Vis}}">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Path Style="{StaticResource Spinner}" Width="16" Height="16"/>
@@ -358,6 +357,19 @@
                                     </StackPanel>
                                 </Border>
                                 <TextBlock Text="{Binding CatCountText}" FontSize="14" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <WrapPanel Orientation="Horizontal">
+                                <Button Content="{Binding RecommendedLabel}" Command="{Binding SelectRecommendedCommand}" Style="{StaticResource Chip}" Margin="0,0,8,8"/>
+                                <Button Command="{Binding RescanDriversCommand}" Style="{StaticResource Chip}" Margin="0,0,8,8" FontWeight="Bold"
+                                        Visibility="{Binding IsDrivers, Converter={StaticResource Vis}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5" Stroke="{DynamicResource Accent}" StrokeThickness="2"
+                                              Width="16" Height="16" Stretch="Uniform" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Skeniraj i traži nove drivere" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Content="Poništi odabir" Command="{Binding ClearCategoryCommand}" Style="{StaticResource Ghost}" Margin="0,0,8,8"/>
+                                <Button Content="Osvježi" Command="{Binding RefreshCommand}" Style="{StaticResource Ghost}" Margin="0,0,8,8"/>
                             </WrapPanel>
                         </DockPanel>
 
@@ -387,7 +399,7 @@
                     <ProgressBar Grid.Row="2" VerticalAlignment="Top" Height="3" Margin="32,0,32,0" IsIndeterminate="True" Panel.ZIndex="1"
                                  Foreground="{DynamicResource Accent}" Background="Transparent" BorderThickness="0"
                                  Visibility="{Binding IsScanning, Converter={StaticResource Vis}}"/>
-                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="32,8,32,16">
+                    <ScrollViewer PanningMode="VerticalFirst" PanningDeceleration="0.003" Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="32,8,32,16">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,16" Visibility="{Binding IsLoading, Converter={StaticResource Vis}}">
                                 <Path Style="{StaticResource Spinner}" Width="22" Height="22"/>
@@ -406,7 +418,7 @@
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28">
+                        <ScrollViewer PanningMode="VerticalFirst" PanningDeceleration="0.003" VerticalScrollBarVisibility="Auto" Padding="28">
                             <StackPanel DataContext="{Binding Info}" Visibility="{Binding Converter={StaticResource Vis}}">
                                 <TextBlock Text="{Binding Head}" Style="{StaticResource SectionLabel}"/>
                                 <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextStrong}" TextWrapping="Wrap" Margin="0,18,0,0"/>
@@ -534,8 +546,7 @@
                                         <ItemsControl ItemsSource="{Binding Tech}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <TextBox Text="{Binding Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"
-                                                             Foreground="{DynamicResource TechFg}" FontFamily="{DynamicResource MonoFont}" FontSize="13.5" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding}" Foreground="{DynamicResource TechFg}" FontFamily="{DynamicResource MonoFont}" FontSize="13.5" TextWrapping="Wrap"/>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
@@ -585,7 +596,7 @@
                         <CheckBox DockPanel.Dock="Bottom" Margin="28,8,28,0" IsChecked="{Binding CreateRestorePoint}" Foreground="{DynamicResource Text}" FontSize="14"
                                   Content="Prije primjene napravi točku vraćanja sustava" Visibility="{Binding ShowRestorePointOption, Converter={StaticResource Vis}}"/>
                         <Border Margin="24,8,24,0" CornerRadius="12" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="0,6">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="420">
+                            <ScrollViewer PanningMode="VerticalFirst" PanningDeceleration="0.003" VerticalScrollBarVisibility="Auto" MaxHeight="420">
                                 <ItemsControl ItemsSource="{Binding ConfirmGroups}" ItemTemplate="{StaticResource ConfirmGroupTemplate}"/>
                             </ScrollViewer>
                         </Border>
@@ -614,7 +625,7 @@
                         <CheckBox DockPanel.Dock="Bottom" Margin="28,8,28,0" IsChecked="{Binding CreateRestorePoint}" Foreground="{DynamicResource Text}" FontSize="14"
                                   Content="Prije poništavanja napravi točku vraćanja sustava"/>
                         <Border Margin="24,8,24,0" CornerRadius="12" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="0,6">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="440">
+                            <ScrollViewer PanningMode="VerticalFirst" PanningDeceleration="0.003" VerticalScrollBarVisibility="Auto" MaxHeight="440">
                                 <ItemsControl ItemsSource="{Binding UndoGroups}" ItemTemplate="{StaticResource ConfirmGroupTemplate}"/>
                             </ScrollViewer>
                         </Border>
@@ -641,7 +652,7 @@
                             <Button Content="Zatvori" Command="{Binding CloseBusyCommand}" Style="{StaticResource SecondaryButton}" Height="48" Width="160"/>
                         </StackPanel>
                         <Border Margin="0,16,0,0" CornerRadius="10" Background="{DynamicResource TechBg}" Padding="14,10">
-                            <ScrollViewer x:Name="LogScroll" VerticalScrollBarVisibility="Auto">
+                            <ScrollViewer PanningMode="VerticalFirst" PanningDeceleration="0.003" x:Name="LogScroll" VerticalScrollBarVisibility="Auto">
                                 <ItemsControl ItemsSource="{Binding BusyLog}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>

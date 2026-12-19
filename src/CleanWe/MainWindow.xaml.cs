@@ -8,6 +8,13 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _vm;
 
+    static MainWindow()
+    {
+        // Dodir: kad popis dođe do kraja, Windows inače "povuče" cijeli prozor. To isključujemo.
+        EventManager.RegisterClassHandler(typeof(System.Windows.Controls.ScrollViewer), ManipulationBoundaryFeedbackEvent,
+            new EventHandler<System.Windows.Input.ManipulationBoundaryFeedbackEventArgs>((_, e) => e.Handled = true));
+    }
+
     public MainWindow()
     {
         InitializeComponent();
