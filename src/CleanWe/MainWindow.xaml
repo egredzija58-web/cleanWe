@@ -344,20 +344,8 @@
                             <Button Content="Dodaj program…" Command="{Binding AddProgramCommand}" Style="{StaticResource Chip}" FontWeight="Bold"/>
                         </StackPanel>
 
-                        <!-- Uobičajene akcije (red 2) -->
-                        <DockPanel Margin="0,12,0,0" LastChildFill="True" Visibility="{Binding IsNormal, Converter={StaticResource Vis}}">
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
-                                <CheckBox Content="Prikaži sve uređaje" IsChecked="{Binding ShowAllDevices}" VerticalAlignment="Center" Margin="0,0,16,0" Height="40" VerticalContentAlignment="Center"
-                                          Foreground="{DynamicResource Text}" FontSize="14" Visibility="{Binding IsDrivers, Converter={StaticResource Vis}}"/>
-                                <Border CornerRadius="14" Height="28" Padding="10,0" Margin="0,0,16,0" Background="{DynamicResource AccentTint}" VerticalAlignment="Center"
-                                        Visibility="{Binding IsScanning, Converter={StaticResource Vis}}">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Path Style="{StaticResource Spinner}" Width="16" Height="16"/>
-                                        <TextBlock Text="Provjeravam stanje…" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBody}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Border>
-                                <TextBlock Text="{Binding CatCountText}" FontSize="14" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                            </StackPanel>
+                        <!-- Uobičajene akcije (red 2: tipke, red 3: kvačica i brojač) -->
+                        <StackPanel Margin="0,12,0,0" Visibility="{Binding IsNormal, Converter={StaticResource Vis}}">
                             <WrapPanel Orientation="Horizontal">
                                 <Button Content="{Binding RecommendedLabel}" Command="{Binding SelectRecommendedCommand}" Style="{StaticResource Chip}" Margin="0,0,8,8"/>
                                 <Button Command="{Binding RescanDriversCommand}" Style="{StaticResource Chip}" Margin="0,0,8,8" FontWeight="Bold"
@@ -371,7 +359,19 @@
                                 <Button Content="Poništi odabir" Command="{Binding ClearCategoryCommand}" Style="{StaticResource Ghost}" Margin="0,0,8,8"/>
                                 <Button Content="Osvježi" Command="{Binding RefreshCommand}" Style="{StaticResource Ghost}" Margin="0,0,8,8"/>
                             </WrapPanel>
-                        </DockPanel>
+                            <DockPanel LastChildFill="False" MinHeight="28">
+                                <CheckBox DockPanel.Dock="Left" Content="Prikaži sve uređaje" IsChecked="{Binding ShowAllDevices}" VerticalAlignment="Center" VerticalContentAlignment="Center"
+                                          Foreground="{DynamicResource Text}" FontSize="14" Visibility="{Binding IsDrivers, Converter={StaticResource Vis}}"/>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding CatCountText}" FontSize="14" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                <Border DockPanel.Dock="Right" CornerRadius="14" Height="28" Padding="10,0" Margin="0,0,16,0" Background="{DynamicResource AccentTint}" VerticalAlignment="Center"
+                                        Visibility="{Binding IsScanning, Converter={StaticResource Vis}}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Style="{StaticResource Spinner}" Width="16" Height="16"/>
+                                        <TextBlock Text="Provjeravam stanje…" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBody}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </DockPanel>
+                        </StackPanel>
 
                         <!-- Sesije: točka vraćanja -->
                         <StackPanel Visibility="{Binding IsSessionsView, Converter={StaticResource Vis}}">
