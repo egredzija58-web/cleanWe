@@ -54,7 +54,7 @@ public static class PerfAnalyzer
             Badge = label, Tone = report.Score >= 85 ? "ok" : report.Score >= 60 ? "warn" : "bad",
             What = report.Summary + (report.Recs.Count == 0
                 ? " Nisu pronađene promjene koje bi primjetno ubrzale ovo računalo."
-                : $" Ispod su preporuke poredane od najvećeg učinka. Tipkom ispod cleanWe označi {auto.Count} promjena koje može sam napraviti; zatim ih pregledajte (broj uz kategoriju lijevo) i kliknite Primijeni. Preporuke s oznakom „Ručno” traže vašu radnju (BIOS, hardver), a rizične se ne označavaju same."),
+                : $" Ispod su preporuke poredane od najvećeg učinka. Tipkom ispod cleanWe označi {auto.Count} {Text.PromjenuAcc(auto.Count)} koje može sam napraviti; zatim ih pregledajte (broj uz kategoriju lijevo) i kliknite Primijeni. Preporuke s oznakom „Ručno” traže vašu radnju (BIOS, hardver), a rizične se ne označavaju same."),
             Facts = report.Facts,
             HistoryLabel = "Preporuke (od najvećeg učinka)",
             History = report.Recs.Select(x => new HistoryModel
@@ -202,7 +202,10 @@ public static class PerfAnalyzer
         rep.Recs = rep.Recs.OrderByDescending(x => x.Gain).ThenByDescending(x => x.Penalty).ToList();
         rep.Score = Math.Clamp(100 - rep.Recs.Sum(x => x.Penalty), 0, 100);
 
-        var disk = $"{(diskBus.Equals("NVMe", StringComparison.OrdinalIgnoreCase) ? "NVMe SSD" : diskType)}";
+        var disk = diskBus.Equals("NVMe", StringComparison.OrdinalIgnoreCase) ? "NVMe SSD"
+                 : diskType.Equals("SSD", StringComparison.OrdinalIgnoreCase) ? "SSD"
+                 : diskType.Equals("HDD", StringComparison.OrdinalIgnoreCase) ? "HDD (klasični tvrdi disk)"
+                 : "vrsta nije prepoznata (npr. virtualni disk)";
         rep.Summary = $"{r.Cpu ?? "Procesor"} ({r.Cores} jezgri / {r.Threads} dretvi), {r.RamGb:0.#} GB RAM-a, sistemski disk: {disk}.";
         rep.Facts = new()
         {
