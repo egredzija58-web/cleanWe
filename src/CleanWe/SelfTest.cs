@@ -216,10 +216,25 @@ public static class SelfTest
             var dir = Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "cleanWeTest", "App");
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(dir, "app.txt"), "test");
+            // Ostaci koje dubinsko čišćenje mora naći, i kontrolni ključ/mapa koje ne smije dirati
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            var localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            Directory.CreateDirectory(Path.Combine(appData, "cleanWeTestCo", "cleanWe Test App"));
+            File.WriteAllText(Path.Combine(appData, "cleanWeTestCo", "cleanWe Test App", "settings.ini"), "x=1");
+            Directory.CreateDirectory(Path.Combine(localData, "cleanWe Test App", "cache"));
+            Directory.CreateDirectory(Path.Combine(localData, "cleanWeKeepMe"));
+            using (var k = Registry.CurrentUser.CreateSubKey(@"Software\cleanWeTestCo\cleanWe Test App", true)) k.SetValue("Lang", "hr");
+            using (var k = Registry.CurrentUser.CreateSubKey(@"Software\cleanWeKeepMe", true)) k.SetValue("x", 1);
+            using (var k = Registry.CurrentUser.CreateSubKey(un + "cleanWeTestComp", true))
+            {
+                k.SetValue("DisplayName", "cleanWe Test Component");
+                k.SetValue("UninstallString", "cmd.exe /c exit 0");
+                k.SetValue("SystemComponent", 1, RegistryValueKind.DWord);
+            }
             using (var k = Registry.CurrentUser.CreateSubKey(un + "cleanWeTestOk", true))
             {
                 k.SetValue("DisplayName", "cleanWe Test App");
-                k.SetValue("Publisher", "cleanWe");
+                k.SetValue("Publisher", "cleanWeTestCo Ltd.");
                 k.SetValue("InstallLocation", dir);
                 k.SetValue("UninstallString", $@"cmd.exe /c reg delete ""HKCU\{un}cleanWeTestOk"" /f");
             }
@@ -241,6 +256,18 @@ public static class SelfTest
                 var keyGone = Registry.CurrentUser.OpenSubKey(un + "cleanWeTestOk") == null;
                 if (keyGone && !Directory.Exists(dir)) Pass("Deinstaliraj i očisti ostatke: unos i mapa programa su uklonjeni");
                 else Fail($"Nakon deinstalacije: unos postoji={!keyGone}, mapa postoji={Directory.Exists(dir)}");
+                var left = new List<string>();
+                if (Directory.Exists(Path.Combine(appData, "cleanWeTestCo"))) left.Add("AppData\\cleanWeTestCo");
+                if (Directory.Exists(Path.Combine(localData, "cleanWe Test App"))) left.Add("LocalAppData\\cleanWe Test App");
+                if (Registry.CurrentUser.OpenSubKey(@"Software\cleanWeTestCo") != null) left.Add("HKCU\\Software\\cleanWeTestCo");
+                if (left.Count == 0) Pass("Dubinsko čišćenje: obrisani podaci u AppData, LocalAppData i ključ izdavača u registru");
+                else Fail("Dubinsko čišćenje nije obrisalo: " + string.Join(", ", left));
+                var keep = Directory.Exists(Path.Combine(localData, "cleanWeKeepMe")) && Registry.CurrentUser.OpenSubKey(@"Software\cleanWeKeepMe") != null;
+                if (keep) Pass("Dubinsko čišćenje nije diralo tuđe mape i ključeve"); else Fail("Dubinsko čišćenje obrisalo je nešto što nije pripadalo programu!");
+                var regBackups = Directory.Exists(Path.Combine(Paths.Backups, "Registry")) ? Directory.GetFiles(Path.Combine(Paths.Backups, "Registry"), "*.reg", SearchOption.AllDirectories).Length : 0;
+                if (regBackups > 0) Pass($"Ključevi registra spremljeni prije brisanja ({regBackups} .reg datoteka)"); else Fail("Nema sigurnosne kopije obrisanih ključeva registra");
+                if (apps.Any(a => a.Title == "cleanWe Test Component" && a.Badge == "Komponenta")) Pass("Sustavske komponente su vidljive na popisu (oznaka „Komponenta”)");
+                else Fail("Sustavska komponenta nije na popisu");
 
                 try
                 {
@@ -254,6 +281,9 @@ public static class SelfTest
             }
             Registry.CurrentUser.DeleteSubKeyTree(un + "cleanWeTestOk", false);
             Registry.CurrentUser.DeleteSubKeyTree(un + "cleanWeTestBad", false);
+            Registry.CurrentUser.DeleteSubKeyTree(un + "cleanWeTestComp", false);
+            Registry.CurrentUser.DeleteSubKeyTree(@"Software\cleanWeKeepMe", false);
+            try { Directory.Delete(Path.Combine(localData, "cleanWeKeepMe"), true); } catch { }
             try { Directory.Delete(Path.GetDirectoryName(dir)!, true); } catch { }
 
             await vm.SelectAsync(vm.AllCategories.First(c => c.Id == "startup"));

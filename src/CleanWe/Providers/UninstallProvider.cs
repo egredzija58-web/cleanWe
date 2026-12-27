@@ -18,12 +18,14 @@ public sealed class UninstallProvider : ICategoryProvider
     public string Icon => "M4 4h16v16H4zM8 12h8";
     public string Description => "Svi programi instalirani na ovom računalu, uključujući aplikacije iz Microsoft Storea. Za svaki program desno odaberite način uklanjanja. Nakon deinstalacije cleanWe provjeri je li program stvarno uklonjen.";
 
+    private static List<Entry> _all = new();
+
     public sealed class Entry
     {
         public string Name, Publisher, Version, Uninstall, Quiet, KeyPath, InstallLocation, DisplayIcon;
         public long Size;
         public DateTime? Installed;
-        public bool Msi, Store;
+        public bool Msi, Store, Component;
         public string Package, Family, Installer; // Installer: MSI, Inno Setup, NSIS, InstallShield, Store, nepoznato
         public string MsiCode;
     }
@@ -36,9 +38,10 @@ public sealed class UninstallProvider : ICategoryProvider
     {
         var entries = await Task.Run(ScanRegistry);
         try { entries.AddRange(await ScanStoreAsync()); } catch (Exception ex) { Log.Error("Store apps", ex); }
+        _all = entries;
 
         return entries
-            .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(e => e.Size).First())
+            .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderBy(e => e.Component).ThenByDescending(e => e.Size).First())
             .OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(ToItem).ToList();
     }
@@ -61,7 +64,7 @@ public sealed class UninstallProvider : ICategoryProvider
                     var un = e.GetValue("UninstallString") as string;
                     var quiet = e.GetValue("QuietUninstallString") as string;
                     if (string.IsNullOrWhiteSpace(name) || (string.IsNullOrWhiteSpace(un) && string.IsNullOrWhiteSpace(quiet))) continue;
-                    if (e.GetValue("SystemComponent") is int sc && sc == 1) continue;
+                    var component = e.GetValue("SystemComponent") is int sc && sc == 1;
                     if (e.GetValue("ParentKeyName") != null) continue; // dio drugog programa (ažuriranja)
                     var rt = e.GetValue("ReleaseType") as string ?? "";
                     if (rt.Contains("Update", StringComparison.OrdinalIgnoreCase) || rt.Contains("Hotfix", StringComparison.OrdinalIgnoreCase)) continue;
@@ -77,7 +80,7 @@ public sealed class UninstallProvider : ICategoryProvider
                         InstallLocation = (e.GetValue("InstallLocation") as string)?.Trim('"', ' '),
                         DisplayIcon = e.GetValue("DisplayIcon") as string,
                         Size = (e.GetValue("EstimatedSize") is int kb ? kb : 0) * 1024L, Installed = inst,
-                        Msi = msi, MsiCode = string.IsNullOrEmpty(code) ? null : code
+                        Msi = msi, MsiCode = string.IsNullOrEmpty(code) ? null : code, Component = component
                     };
                     entry.Installer = DetectInstaller(entry);
                     if (string.IsNullOrEmpty(entry.InstallLocation))
@@ -111,8 +114,11 @@ public sealed class UninstallProvider : ICategoryProvider
         // Aplikacije iz Storea koje korisnik može ukloniti (bez frameworka, sustavskih i neuklonjivih paketa).
         var ps = "$names=@{}; Get-StartApps | ForEach-Object { $names[$_.AppID.Split('!')[0]] = $_.Name }; " +
                  "Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object { -not $_.IsFramework -and -not $_.NonRemovable -and $_.SignatureKind -ne 'System' -and -not $_.IsResourcePackage } | " +
-                 "ForEach-Object { $n = $names[$_.PackageFamilyName]; if ($n) { $_.Name + '|' + $_.PackageFullName + '|' + $_.PackageFamilyName + '|' + $_.Version + '|' + $_.Publisher + '|' + $n + '|' + $_.InstallLocation } }";
-        var r = await Proc.PowerShellAsync(ps, 120);
+                 "ForEach-Object { $n = $names[$_.PackageFamilyName]; " +
+                 "  if (-not $n) { try { $m = (Get-AppxPackageManifest -Package $_.PackageFullName -ErrorAction Stop).Package.Properties.DisplayName; if ($m -and $m -notlike 'ms-resource*') { $n = $m } } catch {} }; " +
+                 "  if (-not $n) { $n = $_.Name }; " +
+                 "  $_.Name + '|' + $_.PackageFullName + '|' + $_.PackageFamilyName + '|' + $_.Version + '|' + $_.Publisher + '|' + $n + '|' + $_.InstallLocation }";
+        var r = await Proc.PowerShellAsync(ps, 240);
         var list = new List<Entry>();
         foreach (var line in r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -168,14 +174,16 @@ public sealed class UninstallProvider : ICategoryProvider
         var choices = new List<ChoiceModel>();
         if (silent) choices.Add(new() { Id = "silent", Label = "Tiha deinstalacija", Sub = "Program se uklanja bez prozora i pitanja.", Badge = "Preporučeno", Tone = "ok" });
         if (!e.Store) choices.Add(new() { Id = "normal", Label = "Otvori deinstalacijski program", Sub = "Pokreće se programov vlastiti čarobnjak za deinstalaciju. cleanWe čeka da ga dovršite." });
-        choices.Add(new() { Id = "clean", Label = "Deinstaliraj i očisti ostatke", Sub = "Nakon deinstalacije briše i preostalu mapu programa, unos u registru i prečace. Ne može se vratiti.", Badge = "Temeljito", Tone = "warn" });
+        choices.Add(new() { Id = "clean", Label = "Deinstaliraj i očisti sve ostatke", Sub = "Nakon deinstalacije pretražuje Program Files, ProgramData, AppData, Temp, registar, servise, zakazane zadatke, pokretanje i vatrozid te briše sve što je ostalo od programa. Mape idu u Koš za smeće, a ključevi registra se spremaju.", Badge = "Temeljito", Tone = "warn" });
 
         return new ItemModel
         {
             Id = "un:" + (e.KeyPath ?? e.Package), Title = e.Name, Sub = string.IsNullOrEmpty(sub) ? e.Version : sub,
             Status = "Instalirano", StatusTone = "neutral", StatusDetail = "Instalirano — može se deinstalirati.",
-            Badge = bloat ? "Preporučeno ukloniti" : risky ? "Oprez" : "", Tone = bloat ? "ok" : "warn", Rec = bloat,
-            What = risky
+            Badge = bloat ? "Preporučeno ukloniti" : e.Component ? "Komponenta" : risky ? "Oprez" : "", Tone = bloat ? "ok" : "warn", Rec = bloat,
+            What = e.Component
+                ? "Sustavska komponenta: Windows je skriva s popisa programa jer je obično dio drugog programa ili drivera. Uklanjajte je samo ako znate čemu služi."
+                : risky
                 ? "Ovaj paket koriste drugi programi ili Windows. Uklanjanje može uzrokovati da neki programi prestanu raditi. Preporučujemo ga ostaviti ako niste sigurni."
                 : bloat ? "Ovaj program obično dolazi predinstaliran, kao probna verzija ili s drugim programom. Sigurno ga je ukloniti."
                 : e.Store ? "Aplikacija iz Microsoft Storea. Uklanja se za trenutnog korisnika i može se ponovno instalirati iz Storea."
@@ -210,11 +218,12 @@ public sealed class UninstallProvider : ICategoryProvider
             var gone = !(await Proc.PowerShellAsync($"if (Get-AppxPackage -Name {Proc.Quote(e.Package.Split('_')[0])} -ErrorAction SilentlyContinue) {{ 'YES' }}", 60)).Output.Contains("YES");
             if (!gone) throw new Exception($"{e.Name} nije uklonjen: {r.Output.Trim()}");
             rec.Say($"  ✓ {e.Name} je uklonjen.");
-            if (mode == "clean") CleanLeftovers(e, rec);
+            if (mode == "clean") await DeepCleanAsync(e, rec);
             rec.NotReversible($"{e.Name} se može ponovno instalirati iz Microsoft Storea.");
             return;
         }
 
+        if (mode == "clean") Leftovers.KillFrom(new[] { e.InstallLocation }.Where(x => !string.IsNullOrEmpty(x)), rec);
         var (file, args) = BuildCommand(e, mode == "normal" ? "normal" : "silent");
         rec.Say($"  Pokrećem: {file} {args}");
         await RunAndWaitAsync(file, args, e, rec);
@@ -223,8 +232,8 @@ public sealed class UninstallProvider : ICategoryProvider
         {
             if (mode == "clean")
             {
-                rec.Say("  ⚠ Deinstalacijski program nije uklonio unos. Čistim ostatke ručno…");
-                CleanLeftovers(e, rec);
+                rec.Say("  ⚠ Deinstalacijski program nije uklonio program. Uklanjam sve ručno…");
+                await DeepCleanAsync(e, rec);
             }
             else
                 throw new Exception($"{e.Name} je i dalje instaliran. Deinstalacija je možda otkazana ili traži ponovno pokretanje računala. Pokušajte opciju „Otvori deinstalacijski program” ili „Deinstaliraj i očisti ostatke”.");
@@ -232,7 +241,7 @@ public sealed class UninstallProvider : ICategoryProvider
         else
         {
             rec.Say($"  ✓ {e.Name} je uklonjen s popisa instaliranih programa.");
-            if (mode == "clean") CleanLeftovers(e, rec);
+            if (mode == "clean") await DeepCleanAsync(e, rec);
         }
         rec.NotReversible($"{e.Name} je deinstaliran. Vraća se ponovnom instalacijom programa.");
     }
@@ -308,6 +317,24 @@ public sealed class UninstallProvider : ICategoryProvider
     {
         if (e.KeyPath == null) return false;
         try { using var k = Reg.Open(e.KeyPath); return k != null; } catch { return false; }
+    }
+
+    /// <summary>Dubinsko traženje i brisanje svih ostataka programa.</summary>
+    private static async Task DeepCleanAsync(Entry e, Recorder rec)
+    {
+        rec.Say("  Tražim ostatke programa (Program Files, ProgramData, AppData, Temp, registar, servisi, zadaci, pokretanje, vatrozid)…");
+        var list = await Leftovers.FindAsync(e, _all);
+        if (list.Count == 0) rec.Say("  Nisu pronađeni ostaci u mapama ni u registru.");
+        else
+        {
+            rec.Say($"  Pronađeno ostataka: {list.Count}");
+            foreach (var l in list)
+                rec.Say($"    • {l.Detail}: {l.Path}{(l.Name != null && l.Kind is "runvalue" or "task" ? " → " + l.Name : "")}{(l.Size > 0 ? " (" + Text.Size(l.Size) + ")" : "")}");
+            await Leftovers.DeleteAsync(list, e.InstallLocation, rec);
+        }
+        CleanLeftovers(e, rec);
+        var total = list.Where(l => l.Kind == "folder").Sum(l => l.Size);
+        rec.Say($"  ✓ Čišćenje gotovo{(total > 0 ? $", oslobođeno {Text.Size(total)}" : "")}.");
     }
 
     /// <summary>Briše preostalu mapu programa, unos u registru i prečace u Start izborniku i na radnoj površini.</summary>
