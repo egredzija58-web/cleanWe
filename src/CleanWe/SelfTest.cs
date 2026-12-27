@@ -186,6 +186,31 @@ public static class SelfTest
         catch (Exception ex) { Fail("Tema: " + ex.Message); }
 
 
+        // Analiza performansi
+        Line("");
+        Line("## 4b. Analiza performansi");
+        try
+        {
+            var chk = vm.AllCategories.First(c => c.Id == "check");
+            await vm.SelectAsync(chk);
+            var perf = chk.Items?.FirstOrDefault(i => i.Id == "perfscore");
+            if (perf == null) Fail("Analiza performansi nije na popisu");
+            else
+            {
+                Pass($"Analiza performansi: {perf.Model.Status}, {perf.Model.History?.Count ?? 0} preporuka: " + string.Join("; ", (perf.Model.History ?? new()).Select(h => $"{h.Title} ({h.Status})")));
+                vm.Focus(perf); await Idle();
+                await Shot(w, outDir, $"{++shot:00}-perf-analysis.png");
+                if (perf.Model.Tag is IEnumerable<string> ids && ids.Any())
+                {
+                    var marked = await vm.MarkTweaksAsync(ids);
+                    if (marked > 0) Pass($"„Označi preporučene promjene” označila je {marked} promjena"); else Fail("Označavanje preporuka nije označilo ništa");
+                    foreach (var c in vm.AllCategories.Where(c => c.Items != null)) foreach (var i in c.Items) i.IsChecked = false;
+                    vm.UpdateTotals();
+                }
+            }
+        }
+        catch (Exception ex) { Fail("Analiza performansi: " + ex.Message); }
+
         // Pokretanje i deinstalacija (testni unosi)
         Line("");
         Line("## 5. Pokretanje i deinstalacija");

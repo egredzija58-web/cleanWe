@@ -72,22 +72,29 @@ public static class Leftovers
         var publisher = CleanPublisher(e.Publisher);
         var terms = new[] { product, dirName, e.Family?.Split('_')[0] }.Where(t => !string.IsNullOrWhiteSpace(t) && !Generic.Contains(t) && Norm(t).Length >= 3).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
+        // „Drugi” programi: ne isti zapis i ne isti program upisan na drugom mjestu.
+        others = others.Where(o => o != e && !string.Equals(o.Name, e.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+
         // Izdavač se smije brisati samo ako nijedan drugi instalirani program nema istog izdavača.
         var pubUnique = publisher.Length >= 3 && !Generic.Contains(publisher)
-                        && !others.Any(o => o != e && Norm(CleanPublisher(o.Publisher)) == Norm(publisher));
+                        && !others.Any(o => Norm(CleanPublisher(o.Publisher)) == Norm(publisher));
         var pubTerms = new List<string>();
         if (pubUnique) pubTerms.Add(publisher);
+        // Pojedine riječi izdavača (npr. „Kingsoft” iz „Zhuhai Kingsoft Office”), ako ih nema nijedan drugi program
+        foreach (var word in publisher.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 5 && !Generic.Contains(w)))
+            if (!others.Any(o => (o.Publisher ?? "").Contains(word, StringComparison.OrdinalIgnoreCase) || (o.Name ?? "").Contains(word, StringComparison.OrdinalIgnoreCase)))
+                pubTerms.Add(word);
         if (!string.IsNullOrEmpty(e.InstallLocation))
         {
             var parent = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(e.InstallLocation.TrimEnd('\\')) ?? "");
             if (!string.IsNullOrEmpty(parent) && !Generic.Contains(parent) && !IsRootFolderName(parent)
-                && !others.Any(o => o != e && (o.InstallLocation ?? "").Contains("\\" + parent + "\\", StringComparison.OrdinalIgnoreCase)))
+                && !others.Any(o => (o.InstallLocation ?? "").Contains("\\" + parent + "\\", StringComparison.OrdinalIgnoreCase)))
                 pubTerms.Add(parent);
         }
 
         // Mape koje pripadaju drugim programima nikad se ne diraju.
-        var otherDirs = others.Where(o => o != e && !string.IsNullOrEmpty(o.InstallLocation)).Select(o => o.InstallLocation.TrimEnd('\\')).ToList();
-        var otherNames = others.Where(o => o != e).Select(o => Norm(CleanName(o.Name))).Where(n => n.Length >= 3).ToHashSet();
+        var otherDirs = others.Where(o => !string.IsNullOrEmpty(o.InstallLocation)).Select(o => o.InstallLocation.TrimEnd('\\')).ToList();
+        var otherNames = others.Select(o => Norm(CleanName(o.Name))).Where(n => n.Length >= 3).ToHashSet();
         bool OwnedByOther(string path)
         {
             var p = path.TrimEnd('\\');
@@ -133,7 +140,7 @@ public static class Leftovers
                         string[] subs;
                         try { subs = Directory.GetDirectories(d); } catch { continue; }
                         var mine = subs.Where(s => Matches(System.IO.Path.GetFileName(s), terms)).ToList();
-                        if (pubUnique && subs.All(s => mine.Contains(s) || !OwnedByOther(s))) AddFolder(d, "mapa izdavača");
+                        if (subs.All(s => mine.Contains(s) || !OwnedByOther(s))) AddFolder(d, "mapa izdavača");
                         else foreach (var s in mine) AddFolder(s, "podaci programa");
                     }
                 }
@@ -155,7 +162,7 @@ public static class Leftovers
                         using var pk = k.OpenSubKey(sub);
                         var subs = pk?.GetSubKeyNames() ?? Array.Empty<string>();
                         var mine = subs.Where(s => Matches(s, terms)).ToList();
-                        if (pubUnique) found.Add(new Leftover { Kind = "regkey", Path = path, Detail = "postavke izdavača" });
+                        found.Add(new Leftover { Kind = "regkey", Path = path, Detail = "postavke izdavača" });
                         else foreach (var s in mine) found.Add(new Leftover { Kind = "regkey", Path = path + "\\" + s, Detail = "postavke programa" });
                     }
                 }

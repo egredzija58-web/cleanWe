@@ -1374,6 +1374,84 @@
       ]
     },
     {
+      "id": "gamemode",
+      "category": "perf",
+      "title": "Uključi Game Mode",
+      "sub": "Windows daje prednost igri koja je pokrenuta",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "polarity": "on",
+      "rec": true,
+      "what": "Game Mode tijekom igre daje igri prednost na procesoru i grafici te odgađa ažuriranja i obavijesti. Ne utječe na rad izvan igara.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ],
+        [
+          "Restart",
+          "Nije potreban"
+        ]
+      ],
+      "tech": [
+        "HKCU\\Software\\Microsoft\\GameBar",
+        "AutoGameModeEnabled = 1",
+        "AllowAutoGameMode = 1"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Software\\Microsoft\\GameBar",
+          "name": "AutoGameModeEnabled",
+          "value": 1
+        },
+        {
+          "path": "HKCU\\Software\\Microsoft\\GameBar",
+          "name": "AllowAutoGameMode",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "hags",
+      "category": "perf",
+      "title": "Hardversko GPU raspoređivanje",
+      "sub": "Grafička kartica sama raspoređuje svoj posao",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "polarity": "on",
+      "minBuild": 19041,
+      "what": "Uključuje hardversko ubrzano raspoređivanje grafičkog procesora (HAGS). Smanjuje kašnjenje i ponekad povećava broj sličica u sekundi. Potrebna je novija grafička kartica s ažurnim driverom (NVIDIA GTX 10xx ili noviji, AMD RX 5000 ili noviji).",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ],
+        [
+          "Restart",
+          "Potreban"
+        ]
+      ],
+      "tech": [
+        "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers",
+        "HwSchMode = 2"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers",
+          "name": "HwSchMode",
+          "value": 2
+        }
+      ]
+    },
+    {
       "id": "memint",
       "category": "perf",
       "title": "Isključi Memory Integrity (VBS)",

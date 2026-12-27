@@ -12,11 +12,12 @@ public sealed class ChecksProvider : ICategoryProvider
     public string Name => "Provjera sustava";
     public string Group => "Sustav";
     public string Icon => "M3 12h4l3-8 4 16 3-8h4";
-    public string Description => "Mjerenje i preporuke. cleanWe izmjeri sustav prije i poslije promjena i javi što bi još moglo pomoći. Ništa ne mijenja sam.";
+    public string Description => "Analiza performansi s ocjenom i preporukama po učinku, mjerenje prije i poslije promjena te provjere hardvera. Ništa se ne mijenja samo od sebe.";
 
     public async Task<List<ItemModel>> LoadAsync()
     {
         var items = new List<ItemModel>();
+        try { items.Add(await PerfAnalyzer.AnalyzeAsync()); } catch (Exception ex) { Log.Error("PerfAnalyzer", ex); }
         var snap = await Task.Run(Measure);
         var b = AppSettings.Current.Baseline;
         var benchFacts = new List<string[]>

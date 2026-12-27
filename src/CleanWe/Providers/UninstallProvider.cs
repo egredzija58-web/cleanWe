@@ -96,17 +96,18 @@ public sealed class UninstallProvider : ICategoryProvider
         const string u = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
         Scan(RegistryHive.LocalMachine, RegistryView.Registry64, u);
         Scan(RegistryHive.LocalMachine, RegistryView.Registry32, u);
-        Scan(RegistryHive.CurrentUser, RegistryView.Registry64, u);
-        Scan(RegistryHive.CurrentUser, RegistryView.Registry32, u);
+        Scan(RegistryHive.CurrentUser, RegistryView.Registry64, u); // HKCU nema zasebni 32-bitni pogled
         // Programi instalirani za druge korisnike (npr. kad je cleanWe pokrenut pod drugim administratorom)
         try
         {
             using var users = RegistryKey.OpenBaseKey(RegistryHive.Users, RegistryView.Registry64);
-            foreach (var sid in users.GetSubKeyNames().Where(s => s.StartsWith("S-1-5-21") && !s.EndsWith("_Classes")))
+            var me = System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value;
+            foreach (var sid in users.GetSubKeyNames().Where(s => s.StartsWith("S-1-5-21") && !s.EndsWith("_Classes") && s != me))
                 Scan(RegistryHive.Users, RegistryView.Registry64, sid + "\\" + u);
         }
         catch { }
-        return list;
+        // Isti program može biti upisan na više mjesta; zadrži jedan zapis.
+        return list.GroupBy(x => (x.Name + "|" + (x.Uninstall ?? x.Quiet)).ToLowerInvariant()).Select(g => g.First()).ToList();
     }
 
     private static async Task<List<Entry>> ScanStoreAsync()

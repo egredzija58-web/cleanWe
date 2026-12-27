@@ -690,7 +690,30 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand InfoActionCommand => new(async () =>
     {
         if (_focused?.Id == "updnow") await UpdateNowAsync();
+        else if (_focused?.Id == "perfscore" && _focused.Model.Tag is IEnumerable<string> ids) await MarkTweaksAsync(ids);
     });
+
+    /// <summary>Označi zadane promjene u svim kategorijama (npr. preporuke iz Analize performansi).</summary>
+    internal async Task<int> MarkTweaksAsync(IEnumerable<string> ids)
+    {
+        var set = ids.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int n = 0, cats = 0;
+        foreach (var cat in _all.Where(c => c.Provider is TweakProvider or NotificationsProvider))
+        {
+            if (cat.Items == null)
+            {
+                try { cat.Items = (await cat.Provider.LoadAsync()).Select(m => new ItemViewModel(m, cat)).ToList(); }
+                catch (Exception ex) { Log.Error("Mark load " + cat.Id, ex); continue; }
+            }
+            var hit = false;
+            foreach (var i in cat.Items.Where(i => set.Contains(i.Id) && i.HasBox && !i.IsPreset && !i.IsChecked)) { i.IsChecked = true; n++; hit = true; }
+            if (hit) cats++;
+        }
+        UpdateTotals();
+        ShowToast(n == 0 ? "Sve preporučene promjene su već označene."
+            : $"Označeno {n} {Text.Promjena(n)} u {cats} {(cats == 1 ? "kategoriji" : cats <= 4 ? "kategorije" : "kategorija")}. Broj uz kategoriju lijevo pokazuje gdje su; pregledajte ih i kliknite Primijeni.");
+        return n;
+    }
 
     private async Task UpdateNowAsync()
     {
