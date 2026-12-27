@@ -194,6 +194,8 @@ public sealed class TweakProvider : ICategoryProvider
             case "guard": await Specials.InstallGuardAsync(rec); break;
             case "temp": await Specials.CleanTempAsync(rec); break;
             case "wu": await Specials.WindowsUpdateAsync(choice?.Id ?? "off", rec); break;
+            case "region-eu": await Specials.RegionEuAsync(rec); break;
+            case "edge-uninstall": await Specials.UninstallEdgeAsync(rec); break;
             case "defender-rt":
                 await Proc.PowerShellAsync("Set-MpPreference -DisableRealtimeMonitoring $true", 120);
                 rec.UndoPowerShell("Set-MpPreference -DisableRealtimeMonitoring $false");
@@ -238,6 +240,10 @@ public sealed class TweakProvider : ICategoryProvider
             ps.Append("$a=@(Get-ScheduledTask -TaskName 'NvTmRep*' -ErrorAction SilentlyContinue); 'NVT|' + $a.Count + '|' + @($a | Where-Object State -ne 'Disabled').Count; ");
         if (checks.Contains("dns"))
             ps.Append("Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object Status -eq 'Up' | ForEach-Object { 'DNS|' + ((Get-DnsClientServerAddress -InterfaceIndex $_.ifIndex -AddressFamily IPv4).ServerAddresses -join ',') }; ");
+        if (checks.Contains("ie"))
+            ps.Append("try { 'IE|' + (Get-WindowsOptionalFeature -Online -FeatureName Internet-Explorer-Optional-amd64 -ErrorAction Stop).State } catch { 'IE|none' }; ");
+        if (checks.Contains("reserved"))
+            ps.Append("try { 'RES|' + (Get-WindowsReservedStorageState -ErrorAction Stop).ReservedStorageState } catch {}; ");
         if (checks.Contains("guard"))
             ps.Append("if(Get-ScheduledTask -TaskPath '\\cleanWe\\' -TaskName 'Guard' -ErrorAction SilentlyContinue){ 'GUARD|1' }; ");
 
@@ -250,6 +256,8 @@ public sealed class TweakProvider : ICategoryProvider
 
         string power = null;
         if (checks.Contains("power")) power = (await Proc.CmdAsync("powercfg /getactivescheme", 30)).Output;
+        string lastAccess = null;
+        if (checks.Contains("lastaccess")) lastAccess = (await Proc.CmdAsync("fsutil behavior query disablelastaccess", 30)).Output;
 
         var applied = new Dictionary<string, bool>();
         foreach (var item in items)
@@ -296,6 +304,33 @@ public sealed class TweakProvider : ICategoryProvider
                     item.DefaultChoice = off ? "on" : "off";
                     return;
                 }
+                case "edge":
+                {
+                    var exe = Specials.EdgeExe();
+                    item.SetStatus(exe != null ? "Instalirano" : "Deinstalirano", exe != null ? "neutral" : "ok",
+                        exe != null ? "Microsoft Edge je instaliran." : "Microsoft Edge je uklonjen (WebView2 ostaje).");
+                    return;
+                }
+                case "region": Active(Specials.IsEeaRegion(), $" (regija: {Specials.RegionCode() ?? "nepoznata"})"); return;
+                case "ie":
+                {
+                    var st = Get("IE");
+                    if (st == null || st == "none") { item.SetStatus("Nije prisutan", "ok", "Internet Explorer nije instaliran na ovom računalu."); return; }
+                    Active(!st.StartsWith("Enabled", StringComparison.OrdinalIgnoreCase));
+                    return;
+                }
+                case "reserved":
+                {
+                    var st = Get("RES");
+                    if (st == null) return;
+                    Active(st.StartsWith("Disabled", StringComparison.OrdinalIgnoreCase));
+                    return;
+                }
+                case "lastaccess":
+                    if (lastAccess == null) return;
+                    // 1 = korisnik isključio, 3 = sustav isključio; 0/2 = uključeno
+                    Active(System.Text.RegularExpressions.Regex.IsMatch(lastAccess, @"=\s*[13]\b"));
+                    return;
                 case "hiber": Active(Reg.Get(@"HKLM\SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled") is int h && h == 0); return;
                 case "power": Active(power?.Contains(HighPerf, StringComparison.OrdinalIgnoreCase) == true); return;
                 case "guard": Active(Get("GUARD") != null); return;
@@ -550,6 +585,54 @@ public static class Specials
         else await Proc.CmdAsync("winget uninstall --id Microsoft.OneDrive -e --silent --accept-source-agreements", 900);
         rec.Say("  OneDrive je deinstaliran. Datoteke u mapi OneDrive ostaju na računalu.");
         rec.UndoCommand("winget install --id Microsoft.OneDrive -e --silent --accept-package-agreements --accept-source-agreements");
+    }
+
+    private static readonly HashSet<string> Eea = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IE","IT","LV","LT","LU","MT","NL","PL","PT","RO","SK","SI","ES","SE","IS","LI","NO"
+    };
+
+    public static string RegionCode() => Reg.Get(@"HKCU\Control Panel\International\Geo", "Name") as string;
+    public static bool IsEeaRegion() => RegionCode() is { } c && Eea.Contains(c);
+
+    public static async Task RegionEuAsync(Recorder rec)
+    {
+        if (IsEeaRegion()) { rec.Say($"  Regija je već u EU ({RegionCode()})."); return; }
+        var before = (await Proc.PowerShellAsync("(Get-WinHomeLocation).GeoId", 30)).Output.Trim();
+        await Proc.PowerShellAsync("Set-WinHomeLocation -GeoId 108", 30);
+        if (int.TryParse(before, out var geo)) rec.UndoPowerShell($"Set-WinHomeLocation -GeoId {geo}");
+        rec.Say("  Regija Windowsa postavljena je na Hrvatsku. Potpuno stupa na snagu nakon odjave.");
+    }
+
+    public static string EdgeExe()
+    {
+        foreach (var pf in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) })
+        {
+            var p = Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe");
+            if (System.IO.File.Exists(p)) return p;
+        }
+        return null;
+    }
+
+    public static async Task UninstallEdgeAsync(Recorder rec)
+    {
+        if (EdgeExe() == null) { rec.Say("  Microsoft Edge nije instaliran."); return; }
+        if (!IsEeaRegion()) await RegionEuAsync(rec);
+        rec.SetValue(@"HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdateDev", "AllowUninstall", RegistryValueKind.DWord, 1);
+        rec.Say("  Zatvaram Edge i deinstaliram ga…");
+        var r = await Proc.PowerShellAsync(
+            "Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; " +
+            "$s = Get-ChildItem \"${env:ProgramFiles(x86)}\\Microsoft\\Edge\\Application\\*\\Installer\\setup.exe\", \"$env:ProgramFiles\\Microsoft\\Edge\\Application\\*\\Installer\\setup.exe\" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1; " +
+            "if (-not $s) { 'NOSETUP'; return }; " +
+            "Start-Process -FilePath $s.FullName -ArgumentList '--uninstall','--system-level','--verbose-logging','--force-uninstall' -Wait; " +
+            "Remove-Item \"$env:PUBLIC\\Desktop\\Microsoft Edge.lnk\", \"$env:USERPROFILE\\Desktop\\Microsoft Edge.lnk\", \"$env:ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Microsoft Edge.lnk\" -Force -ErrorAction SilentlyContinue; 'DONE'", 900);
+        if (r.Output.Contains("NOSETUP")) throw new Exception("Edgeov program za deinstalaciju nije pronađen.");
+        await Task.Delay(3000);
+        if (EdgeExe() != null)
+            throw new Exception("Windows nije dopustio deinstalaciju Edgea. Odjavite se i ponovno prijavite (da se primijeni regija EU) pa pokušajte ponovno.");
+        rec.Say("  ✓ Microsoft Edge je deinstaliran. WebView2 je ostao.");
+        rec.UndoCommand("winget install -e --id Microsoft.Edge --silent --accept-package-agreements --accept-source-agreements");
+        rec.AddUndo(new UndoStep { Type = "Note", Note = "Edge se vraća ponovnom instalacijom (winget ili microsoft.com/edge)." });
     }
 
     private const string WuAu = @"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU";

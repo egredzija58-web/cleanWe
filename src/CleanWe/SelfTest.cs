@@ -20,7 +20,8 @@ public static class SelfTest
     public static readonly List<string> Errors = new();
 
     // Sigurne i potpuno povratne promjene za test primjene/poništavanja.
-    private static readonly string[] ApplyIds = { "adid", "activity", "bing", "tips", "showext", "taskview", "nlock", "nsound", "gamedvr", "bgapps", "fwdiag", "smartscreen" };
+    private static readonly string[] ApplyIds = { "adid", "activity", "bing", "tips", "showext", "taskview", "nlock", "nsound", "gamedvr", "bgapps", "fwdiag", "smartscreen",
+                                                  "showhidden", "compact", "folderspeed", "menudelay", "mouseaccel", "deliveryopt", "wudrivers", "prio", "nostartdelay", "edgenag", "mmcss" };
 
     public static async Task<int> RunAsync(MainWindow w, string outDir)
     {
@@ -156,7 +157,17 @@ public static class SelfTest
             if ((await Guard.CheckAsync()).Count == 0) Pass("Čuvar je ponovno primijenio postavku");
             else Fail("Nakon „Primijeni ponovno” čuvar i dalje vidi razlike");
 
-            // Poništavanje
+            // Poništavanje jedne promjene (ostale ostaju)
+            var one = SessionStore.LoadActive().First();
+            var single = one.Changes.First(c => c.ItemId == "showhidden");
+            await UndoEngine.UndoChangeAsync(one, single, _ => { });
+            await RescanAsync(vm, targets);
+            var sh = targets.First(t => t.Id == "showhidden");
+            var other = targets.First(t => t.Id == "menudelay");
+            if (sh.Model.Status == before["showhidden"] && other.Model.Status == "Aktivno") Pass("Poništavanje jedne promjene: „Prikaži skrivene datoteke” vraćeno, ostale promjene su ostale");
+            else Fail($"Poništavanje jedne promjene: showhidden={sh.Model.Status} (prije {before["showhidden"]}), menudelay={other.Model.Status}");
+
+            // Poništavanje ostatka sesije
             var sess = SessionStore.LoadActive().First();
             await UndoEngine.UndoAsync(sess, _ => { });
             await RescanAsync(vm, targets);
@@ -210,6 +221,33 @@ public static class SelfTest
             }
         }
         catch (Exception ex) { Fail("Analiza performansi: " + ex.Message); }
+
+        // Pretraga i profili
+        Line("");
+        Line("## 4c. Pretraga i profili");
+        try
+        {
+            vm.SearchText = "telemetrija";
+            var t0 = Stopwatch.StartNew();
+            while (vm.Current?.IsSearch != true && t0.Elapsed < TimeSpan.FromSeconds(20)) await Task.Delay(200);
+            await Idle();
+            var n = vm.Items.Count;
+            await Shot(w, outDir, $"{++shot:00}-search.png");
+            if (n >= 3) Pass($"Pretraga „telemetrija”: {n} rezultata ({string.Join(", ", vm.Items.Take(5).Select(i => i.Title))}…)"); else Fail($"Pretraga „telemetrija” vratila je samo {n} rezultata");
+            vm.SearchText = "";
+            await Task.Delay(600);
+
+            var prof = vm.AllCategories.First(c => c.Id == "profiles");
+            await vm.SelectAsync(prof);
+            var basic = prof.Items.First(i => i.Id == "p_basic");
+            vm.Focus(basic); await Idle();
+            await Shot(w, outDir, $"{++shot:00}-profiles.png");
+            var marked = await vm.MarkTweaksAsync((IEnumerable<string>)basic.Model.Tag);
+            if (marked >= 15) Pass($"Profil „Osnovno i sigurno” označio je {marked} promjena"); else Fail($"Profil je označio samo {marked} promjena");
+            foreach (var c in vm.AllCategories.Where(c => c.Items != null)) foreach (var i in c.Items) i.IsChecked = false;
+            vm.UpdateTotals();
+        }
+        catch (Exception ex) { Fail("Pretraga/profili: " + ex.Message); }
 
         // Pokretanje i deinstalacija (testni unosi)
         Line("");

@@ -13,6 +13,7 @@ public sealed class CategoryViewModel : ObservableObject
     public string Description { get; init; }
     public bool IsSessions { get; init; }
     public bool IsSettings { get; init; }
+    public bool IsSearch { get; init; }
 
     public List<ItemViewModel> Items { get; set; }
     public bool Loaded => Items != null;
@@ -69,6 +70,10 @@ public sealed class ItemViewModel : ObservableObject
     public void RefreshStatus() { Raise(nameof(Status)); Raise(nameof(StatusTone)); Raise(nameof(HasStatus)); }
     public bool IsPreset => Model.Preset != null;
     public bool HasBox => !Model.InfoOnly && !Category.IsSettings;
+    public string CategoryName => Category.Name;
+    private bool _showCat;
+    /// <summary>U rezultatima pretrage uz stavku piše kategorija.</summary>
+    public bool ShowCategory { get => _showCat; set => Set(ref _showCat, value); }
 
     private bool _checked;
     public bool IsChecked { get => _checked; set { if (Set(ref _checked, value)) Raise(nameof(ChoiceText)); } }
@@ -142,6 +147,9 @@ public sealed class HistoryViewModel
     public string Detail { get; init; }
     public string Status { get; init; }
     public string Tone { get; init; }
+    /// <summary>Ako postoji, uz redak se prikazuje tipka „Poništi” (jedna promjena iz sesije).</summary>
+    public RelayCommand UndoCommand { get; init; }
+    public bool CanUndo => UndoCommand != null;
 }
 
 /// <summary>Sadržaj trećeg stupca.</summary>

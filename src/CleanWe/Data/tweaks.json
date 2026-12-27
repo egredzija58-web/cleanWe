@@ -8,6 +8,13 @@
       "desc": "Uklanja predinstalirane aplikacije koje većini ljudi ne trebaju. Većina se može vratiti iz Microsoft Storea."
     },
     {
+      "id": "edge",
+      "name": "Edge i IE",
+      "group": "Čišćenje",
+      "icon": "M21 12a9 9 0 1 1-3-6.7M21 4v5h-5M8 13c0-2 2-4 5-4 2.5 0 4 1.5 4 3.5H8.5c0 2 1.8 3.5 4.5 3.5 1.5 0 2.7-.4 3.5-1",
+      "desc": "Microsoft Edge i Internet Explorer. U EU (pa i u Hrvatskoj) Edge se smije potpuno deinstalirati; WebView2, koji koriste drugi programi, uvijek ostaje. Ako Edge zadržite, ovdje mu isključite pozadinski rad, nagovaranje i dodatke."
+    },
+    {
       "id": "privacy",
       "name": "Privatnost",
       "group": "Privatnost",
@@ -34,6 +41,13 @@
       "group": "Sustav",
       "icon": "M4 5h16v11H4zM9 20h6M12 16v4",
       "desc": "Izgled Windowsa. Gornje dvije stavke su paketi: jedan klik označi sve što im pripada, a pojedinačne stavke možete i dalje mijenjati."
+    },
+    {
+      "id": "explorer",
+      "name": "File Explorer",
+      "group": "Sustav",
+      "icon": "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+      "desc": "Gnjavaže File Explorera: Početna i Galerija u bočnom izborniku, OneDrive, spore mape, nedavne datoteke i prikaz."
     },
     {
       "id": "notify",
@@ -2672,6 +2686,1368 @@
         }
       ],
       "polarity": "on"
+    },
+    {
+      "id": "edgeremove",
+      "category": "edge",
+      "title": "Deinstaliraj Microsoft Edge",
+      "sub": "Službeno dopušteno u EU (DMA); WebView2 ostaje",
+      "badge": "Oprez",
+      "tone": "warn",
+      "special": "edge-uninstall",
+      "check": "edge",
+      "what": "Potpuno uklanja preglednik Microsoft Edge. U Europskom gospodarskom prostoru Microsoft to dopušta zbog Akta o digitalnim tržištima. Ako regija Windowsa nije zemlja EU, cleanWe je prije deinstalacije postavi na Hrvatsku. WebView2 (Edgeov dio koji koriste Teams, Office, widgeti i drugi programi) ostaje netaknut. Prije toga postavite drugi preglednik kao zadani.",
+      "facts": [
+        [
+          "Rizik",
+          "Srednji — neki Microsoftovi dijelovi mogu tražiti preglednik"
+        ],
+        [
+          "Može se vratiti",
+          "Da, ponovnom instalacijom (winget)"
+        ],
+        [
+          "WebView2",
+          "Ostaje"
+        ]
+      ],
+      "tech": [
+        "setup.exe --uninstall --system-level --force-uninstall",
+        "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdateDev  AllowUninstall = 1"
+      ]
+    },
+    {
+      "id": "regioneu",
+      "category": "edge",
+      "title": "Regija Windowsa: Hrvatska (EU pravila)",
+      "sub": "Pretraga i widgeti poštuju zadani preglednik, Edge se može ukloniti",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "polarity": "on",
+      "special": "region-eu",
+      "check": "region",
+      "what": "U zemljama EU Windows mora poštovati vaš izbor: poveznice iz pretrage i widgeta otvaraju se u zadanom pregledniku, Bing se može ukloniti iz pretrage, a Edge i Microsoft Store deinstalirati. Ova promjena postavlja regiju Windowsa na Hrvatsku. Jezik i format datuma ostaju kakvi jesu.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ],
+        [
+          "Restart",
+          "Odjava"
+        ]
+      ],
+      "tech": [
+        "Set-WinHomeLocation -GeoId 108",
+        "HKCU\\Control Panel\\International\\Geo  Name = HR"
+      ]
+    },
+    {
+      "id": "edgebg",
+      "category": "edge",
+      "title": "Edge ne radi u pozadini",
+      "sub": "Startup Boost, rad nakon zatvaranja, servisi i zadaci za ažuriranje",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "rec": true,
+      "what": "Edge se više ne učitava pri pokretanju Windowsa i ne ostaje raditi kad ga zatvorite. Servisi za ažuriranje prebacuju se na ručno pokretanje, a njihovi zakazani zadaci se isključuju. Edge se ažurira kad ga otvorite.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ],
+        [
+          "Oslobađa",
+          "Obično 100–300 MB RAM-a"
+        ]
+      ],
+      "tech": [
+        "StartupBoostEnabled = 0",
+        "BackgroundModeEnabled = 0",
+        "edgeupdate, edgeupdatem → Ručno",
+        "MicrosoftEdgeUpdateTask* → isključeno"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "StartupBoostEnabled",
+          "value": 0
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "BackgroundModeEnabled",
+          "value": 0
+        }
+      ],
+      "services": [
+        {
+          "name": "edgeupdate",
+          "startup": "Manual"
+        },
+        {
+          "name": "edgeupdatem",
+          "startup": "Manual"
+        }
+      ],
+      "commands": [
+        {
+          "shell": "ps",
+          "run": "Get-ScheduledTask -TaskName 'MicrosoftEdgeUpdateTask*' -ErrorAction SilentlyContinue | Disable-ScheduledTask | Out-Null",
+          "undo": "Get-ScheduledTask -TaskName 'MicrosoftEdgeUpdateTask*' -ErrorAction SilentlyContinue | Enable-ScheduledTask | Out-Null"
+        }
+      ]
+    },
+    {
+      "id": "edgenag",
+      "category": "edge",
+      "title": "Edge bez nagovaranja i dodataka",
+      "sub": "Zadani preglednik, bočna traka, Copilot, Rewards, promocije",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "rec": true,
+      "what": "Edge vas više ne nagovara da ga postavite kao zadani, nestaje bočna traka s Copilotom, nagrade (Rewards), promotivne kartice i preporuke na novoj kartici. Edge zatim piše da njime „upravlja organizacija” — to je normalno kod pravila (policy).",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "DefaultBrowserSettingEnabled = 0",
+        "HubsSidebarEnabled = 0",
+        "ShowMicrosoftRewards = 0",
+        "PromotionalTabsEnabled = 0",
+        "SpotlightExperiencesAndRecommendationsEnabled = 0"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "DefaultBrowserSettingEnabled",
+          "value": 0
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "HubsSidebarEnabled",
+          "value": 0
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "ShowMicrosoftRewards",
+          "value": 0
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "PromotionalTabsEnabled",
+          "value": 0
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "SpotlightExperiencesAndRecommendationsEnabled",
+          "value": 0
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "ShowRecommendationsEnabled",
+          "value": 0
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "EdgeShoppingAssistantEnabled",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "edgeshortcut",
+      "category": "edge",
+      "title": "Bez Edge ikone na radnoj površini",
+      "sub": "Ažuriranje Edgea više ne stvara novu ikonu",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "rec": true,
+      "what": "Svako ažuriranje Edgea zna ponovno staviti ikonu na radnu površinu. Ovo to zaustavlja i uklanja postojeću ikonu.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\EdgeUpdate  CreateDesktopShortcutDefault = 0"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\EdgeUpdate",
+          "name": "CreateDesktopShortcutDefault",
+          "value": 0
+        }
+      ],
+      "commands": [
+        {
+          "shell": "ps",
+          "run": "Remove-Item \"$env:PUBLIC\\Desktop\\Microsoft Edge.lnk\", \"$env:USERPROFILE\\Desktop\\Microsoft Edge.lnk\" -Force -ErrorAction SilentlyContinue"
+        }
+      ]
+    },
+    {
+      "id": "ieremove",
+      "category": "edge",
+      "title": "Ukloni Internet Explorer 11",
+      "sub": "Windows 10: dodatna značajka sustava",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "check": "ie",
+      "what": "Internet Explorer je umirovljen i više ne dobiva ni sigurnosna ažuriranja preglednika. Na Windowsu 10 i dalje postoji kao dodatna značajka sustava; ovo ga uklanja. Na Windowsu 11 IE kao zaseban program ne postoji.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ],
+        [
+          "Restart",
+          "Potreban"
+        ]
+      ],
+      "tech": [
+        "Disable-WindowsOptionalFeature -Online -FeatureName Internet-Explorer-Optional-amd64"
+      ],
+      "commands": [
+        {
+          "shell": "ps",
+          "run": "Disable-WindowsOptionalFeature -Online -FeatureName Internet-Explorer-Optional-amd64 -NoRestart -ErrorAction SilentlyContinue | Out-Null",
+          "undo": "Enable-WindowsOptionalFeature -Online -FeatureName Internet-Explorer-Optional-amd64 -NoRestart -ErrorAction SilentlyContinue | Out-Null"
+        }
+      ]
+    },
+    {
+      "id": "iemode",
+      "category": "edge",
+      "title": "Isključi IE način u Edgeu",
+      "sub": "Stari Internet Explorer unutar Edgea",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "what": "Edge sadrži „IE način” za vrlo stare web stranice (obično stare poslovne aplikacije). Ako ga ne trebate, isključite ga.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "InternetExplorerIntegrationLevel = 0"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "InternetExplorerIntegrationLevel",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "nohome",
+      "category": "explorer",
+      "title": "Ukloni „Početnu” iz bočnog izbornika",
+      "sub": "Nedavne i preporučene datoteke",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "minBuild": 22000,
+      "what": "Uklanja „Početnu” (Home) iz bočnog izbornika File Explorera.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "HKCU\\Software\\Classes\\CLSID\\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}",
+        "System.IsPinnedToNameSpaceTree = 0"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Software\\Classes\\CLSID\\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}",
+          "name": "System.IsPinnedToNameSpaceTree",
+          "value": 0
+        }
+      ],
+      "explorerRestart": true
+    },
+    {
+      "id": "nogallery",
+      "category": "explorer",
+      "title": "Ukloni „Galeriju” iz bočnog izbornika",
+      "sub": "Prikaz fotografija u Exploreru",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "minBuild": 22621,
+      "what": "Uklanja „Galeriju” iz bočnog izbornika File Explorera.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "HKCU\\Software\\Classes\\CLSID\\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Software\\Classes\\CLSID\\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}",
+          "name": "System.IsPinnedToNameSpaceTree",
+          "value": 0
+        }
+      ],
+      "explorerRestart": true
+    },
+    {
+      "id": "noonedrivenav",
+      "category": "explorer",
+      "title": "Ukloni OneDrive iz bočnog izbornika",
+      "sub": "OneDrive ostaje instaliran",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "what": "Uklanja OneDrive iz bočnog izbornika File Explorera. OneDrive i dalje radi; mapa mu je dostupna preko korisničke mape.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "HKCU\\Software\\Classes\\CLSID\\{018D5C66-4533-4307-9B53-224DE2ED1FE6}"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Software\\Classes\\CLSID\\{018D5C66-4533-4307-9B53-224DE2ED1FE6}",
+          "name": "System.IsPinnedToNameSpaceTree",
+          "value": 0
+        }
+      ],
+      "explorerRestart": true
+    },
+    {
+      "id": "folderspeed",
+      "category": "explorer",
+      "title": "Brže otvaranje mapa",
+      "sub": "Windows više ne pogađa vrstu mape (glazba, slike…)",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "polarity": "on",
+      "rec": true,
+      "what": "Windows pri otvaranju mape s puno datoteka pregledava sadržaj da „pogodi” je li riječ o glazbi, slikama ili dokumentima. To zna trajati sekundama (zelena traka napretka). Ova promjena sve mape prikazuje kao obične pa se otvaraju odmah.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "…\\Shell\\Bags\\AllFolders\\Shell  FolderType = NotSpecified"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\\AllFolders\\Shell",
+          "name": "FolderType",
+          "type": "String",
+          "value": "NotSpecified"
+        }
+      ],
+      "explorerRestart": true
+    },
+    {
+      "id": "norecent",
+      "category": "explorer",
+      "title": "Bez nedavnih i čestih datoteka",
+      "sub": "Explorer i Brzi pristup ne prikazuju povijest",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "rec": true,
+      "what": "Explorer više ne prikazuje nedavno otvorene datoteke i često korištene mape. Bolja privatnost i brže otvaranje Explorera.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "ShowRecent = 0",
+        "ShowFrequent = 0"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+          "name": "ShowRecent",
+          "value": 0
+        },
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+          "name": "ShowFrequent",
+          "value": 0
+        }
+      ],
+      "explorerRestart": true
+    },
+    {
+      "id": "showhidden",
+      "category": "explorer",
+      "title": "Prikaži skrivene datoteke",
+      "sub": "Mape poput AppData postaju vidljive",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "polarity": "on",
+      "what": "Prikazuje skrivene datoteke i mape (npr. AppData). Korisno za čišćenje i rješavanje problema.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "Hidden = 1"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "Hidden",
+          "value": 1
+        }
+      ],
+      "explorerRestart": true
+    },
+    {
+      "id": "compact",
+      "category": "explorer",
+      "title": "Kompaktni prikaz",
+      "sub": "Manji razmaci, više datoteka na zaslonu",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "polarity": "on",
+      "minBuild": 22000,
+      "what": "Vraća gušći prikaz datoteka kao u Windowsu 10.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "UseCompactMode = 1"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "UseCompactMode",
+          "value": 1
+        }
+      ],
+      "explorerRestart": true
+    },
+    {
+      "id": "nosyncads",
+      "category": "explorer",
+      "title": "Bez reklama za OneDrive i Microsoft 365",
+      "sub": "Obavijesti u Exploreru i Postavkama",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "rec": true,
+      "what": "Isključuje obavijesti o sinkronizaciji i ponude za OneDrive i Microsoft 365 u Exploreru, kao i podsjetnike „Dovršite postavljanje računa” u Postavkama i Start izborniku.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "ShowSyncProviderNotifications = 0",
+        "EnableAccountNotifications = 0",
+        "Start_AccountNotifications = 0"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "ShowSyncProviderNotifications",
+          "value": 0
+        },
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\SystemSettings\\AccountNotifications",
+          "name": "EnableAccountNotifications",
+          "value": 0
+        },
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "Start_AccountNotifications",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "wudrivers",
+      "category": "system",
+      "title": "Windows Update ne mijenja drivere",
+      "sub": "Vaši driveri ostaju — npr. oni koje je instalirao cleanWe",
+      "badge": "Preporučeno",
+      "tone": "ok",
+      "rec": true,
+      "what": "Windows Update često preko noći zamijeni vaš driver svojim (starijim ili općenitim). Ova promjena zabranjuje Windows Updateu da instalira drivere. Ažuriranja sustava i sigurnosne zakrpe i dalje stižu normalno; drivere ažurirate u kartici Driveri.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "ExcludeWUDriversInQualityUpdate = 1",
+        "DriverSearching  SearchOrderConfig = 0"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "ExcludeWUDriversInQualityUpdate",
+          "value": 1
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\DriverSearching",
+          "name": "SearchOrderConfig",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "wurestart",
+      "category": "system",
+      "title": "Bez prisilnog ponovnog pokretanja",
+      "sub": "Nema restarta dok ste prijavljeni; radno vrijeme 8–02 h",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "rec": true,
+      "what": "Windows se više neće sam ponovno pokretati radi ažuriranja dok je netko prijavljen. Radno vrijeme postavlja se na 08:00–02:00 (najdulje što Windows dopušta), pa se restart nikad ne nudi usred rada. Ažuriranja se dovršavaju kad vi ponovno pokrenete računalo.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "NoAutoRebootWithLoggedOnUsers = 1",
+        "SetActiveHours = 1, ActiveHoursStart = 8, ActiveHoursEnd = 2"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+          "name": "NoAutoRebootWithLoggedOnUsers",
+          "value": 1
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "SetActiveHours",
+          "value": 1
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "ActiveHoursStart",
+          "value": 8
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "ActiveHoursEnd",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "id": "deliveryopt",
+      "category": "system",
+      "title": "Ne dijeli ažuriranja s drugim računalima",
+      "sub": "Optimizacija isporuke (P2P) ne troši vaš internet",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "rec": true,
+      "what": "Windows po zadanom preuzeta ažuriranja šalje i drugim računalima (u mreži ili na internetu) i za to troši vaš upload i disk. Ova promjena ažuriranja preuzima samo izravno s Microsofta.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization  DODownloadMode = 0"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization",
+          "name": "DODownloadMode",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "reserved",
+      "category": "system",
+      "title": "Oslobodi rezervirani prostor (≈7 GB)",
+      "sub": "Prostor koji Windows drži za ažuriranja",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "check": "reserved",
+      "what": "Windows drži oko 7 GB diska rezervirano za ažuriranja. Ova promjena ga oslobađa. Ako vam ponestane prostora, veliko ažuriranje može tražiti da oslobodite mjesto.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ],
+        [
+          "Oslobađa",
+          "Oko 7 GB"
+        ]
+      ],
+      "tech": [
+        "DISM /Online /Set-ReservedStorageState /State:Disabled"
+      ],
+      "commands": [
+        {
+          "run": "DISM /Online /Set-ReservedStorageState /State:Disabled",
+          "undo": "DISM /Online /Set-ReservedStorageState /State:Enabled"
+        }
+      ]
+    },
+    {
+      "id": "startrec",
+      "category": "privacy",
+      "title": "Ukloni „Preporučeno” iz Start izbornika",
+      "sub": "Nedavne datoteke i preporuke aplikacija",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "rec": true,
+      "minBuild": 22000,
+      "what": "Start izbornik više ne prikazuje nedavne datoteke ni preporuke, a više mjesta dobivaju prikvačene aplikacije. Na izdanjima koja ne podržavaju potpuno skrivanje odjeljka ostaje prazan.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ],
+        [
+          "Restart",
+          "Ponovno pokretanje Explorera"
+        ]
+      ],
+      "tech": [
+        "HideRecommendedSection = 1",
+        "Start_TrackDocs = 0",
+        "Start_Layout = 1"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer",
+          "name": "HideRecommendedSection",
+          "value": 1
+        },
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "Start_TrackDocs",
+          "value": 0
+        },
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "Start_Layout",
+          "value": 1
+        }
+      ],
+      "explorerRestart": true
+    },
+    {
+      "id": "spotlight",
+      "category": "privacy",
+      "title": "Windows Spotlight",
+      "sub": "Reklame na zaključanom zaslonu i ikona „Saznajte više o ovoj slici”",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "rec": true,
+      "what": "Isključuje Windows Spotlight: zaključani zaslon više ne prikazuje „zanimljivosti” i reklame, a s radne površine nestaje ikona „Saznajte više o ovoj slici”.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "RotatingLockScreenEnabled = 0",
+        "DisableSpotlightCollectionOnDesktop = 1",
+        "HideDesktopIcons\\NewStartPanel  {2cc5ca98-…} = 1"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "RotatingLockScreenEnabled",
+          "value": 0
+        },
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "RotatingLockScreenOverlayEnabled",
+          "value": 0
+        },
+        {
+          "path": "HKCU\\Software\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableSpotlightCollectionOnDesktop",
+          "value": 1
+        },
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel",
+          "name": "{2cc5ca98-6485-489a-920e-b3e88a6ccce3}",
+          "value": 1
+        }
+      ],
+      "explorerRestart": true
+    },
+    {
+      "id": "aioff",
+      "category": "privacy",
+      "title": "Isključi sav AI u Windowsu",
+      "sub": "Copilot, Recall, Click to Do, AI u Paintu i Bilježnici",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "what": "Jedan prekidač za AI značajke: Copilot, Recall (snimke zaslona), Click to Do, AI funkcije u Paintu (Cocreator, generativno popunjavanje, Image Creator) i u Bilježnici. Aplikacije ostaju, samo bez AI dodataka.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ],
+        [
+          "Restart",
+          "Odjava"
+        ]
+      ],
+      "tech": [
+        "TurnOffWindowsCopilot = 1",
+        "DisableAIDataAnalysis = 1",
+        "DisableClickToDo = 1",
+        "Paint: DisableCocreator, DisableGenerativeFill, DisableImageCreator",
+        "Notepad: DisableAIFeatures = 1"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+          "name": "TurnOffWindowsCopilot",
+          "value": 1
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+          "name": "TurnOffWindowsCopilot",
+          "value": 1
+        },
+        {
+          "path": "HKCU\\Software\\Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "DisableAIDataAnalysis",
+          "value": 1
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "DisableAIDataAnalysis",
+          "value": 1
+        },
+        {
+          "path": "HKCU\\Software\\Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "DisableClickToDo",
+          "value": 1
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint",
+          "name": "DisableCocreator",
+          "value": 1
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint",
+          "name": "DisableGenerativeFill",
+          "value": 1
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint",
+          "name": "DisableImageCreator",
+          "value": 1
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Policies\\WindowsNotepad",
+          "name": "DisableAIFeatures",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "mouseaccel",
+      "category": "perf",
+      "title": "Isključi ubrzanje miša",
+      "sub": "„Poboljšaj preciznost pokazivača” — za igre i preciznost",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "what": "Pokazivač se pomiče točno onoliko koliko pomaknete miš, bez obzira na brzinu. Igračima i dizajnerima to daje dosljedniji osjećaj.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ],
+        [
+          "Restart",
+          "Odjava"
+        ]
+      ],
+      "tech": [
+        "HKCU\\Control Panel\\Mouse  MouseSpeed = 0, MouseThreshold1 = 0, MouseThreshold2 = 0"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Control Panel\\Mouse",
+          "name": "MouseSpeed",
+          "type": "String",
+          "value": "0"
+        },
+        {
+          "path": "HKCU\\Control Panel\\Mouse",
+          "name": "MouseThreshold1",
+          "type": "String",
+          "value": "0"
+        },
+        {
+          "path": "HKCU\\Control Panel\\Mouse",
+          "name": "MouseThreshold2",
+          "type": "String",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "id": "stickykeys",
+      "category": "perf",
+      "title": "Bez skočnih prozora Ljepljivih tipki",
+      "sub": "Kad pet puta pritisnete Shift (npr. u igri)",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "rec": true,
+      "what": "Isključuje prečace koji otvaraju Ljepljive tipke, Tipke za uključivanje i Filtriranje tipki (pet puta Shift, držanje Num Locka ili desnog Shifta). Same značajke pristupačnosti i dalje se mogu uključiti u Postavkama.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "StickyKeys Flags = 506",
+        "ToggleKeys Flags = 58",
+        "Keyboard Response Flags = 122"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Control Panel\\Accessibility\\StickyKeys",
+          "name": "Flags",
+          "type": "String",
+          "value": "506"
+        },
+        {
+          "path": "HKCU\\Control Panel\\Accessibility\\ToggleKeys",
+          "name": "Flags",
+          "type": "String",
+          "value": "58"
+        },
+        {
+          "path": "HKCU\\Control Panel\\Accessibility\\Keyboard Response",
+          "name": "Flags",
+          "type": "String",
+          "value": "122"
+        }
+      ]
+    },
+    {
+      "id": "photoviewer",
+      "category": "look",
+      "title": "Vrati klasični Preglednik fotografija",
+      "sub": "Brzi preglednik iz Windowsa 7 u „Otvori pomoću”",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "polarity": "on",
+      "what": "Vraća stari Windows Photo Viewer, koji se otvara puno brže od aplikacije Fotografije. Nakon primjene desnom tipkom kliknite sliku → Otvori pomoću → Odaberite drugu aplikaciju → Windows Photo Viewer → „Uvijek”.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "HKLM\\SOFTWARE\\Microsoft\\Windows Photo Viewer\\Capabilities\\FileAssociations"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows Photo Viewer\\Capabilities\\FileAssociations",
+          "name": ".jpg",
+          "type": "String",
+          "value": "PhotoViewer.FileAssoc.Tiff"
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows Photo Viewer\\Capabilities\\FileAssociations",
+          "name": ".jpeg",
+          "type": "String",
+          "value": "PhotoViewer.FileAssoc.Tiff"
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows Photo Viewer\\Capabilities\\FileAssociations",
+          "name": ".png",
+          "type": "String",
+          "value": "PhotoViewer.FileAssoc.Tiff"
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows Photo Viewer\\Capabilities\\FileAssociations",
+          "name": ".bmp",
+          "type": "String",
+          "value": "PhotoViewer.FileAssoc.Tiff"
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows Photo Viewer\\Capabilities\\FileAssociations",
+          "name": ".gif",
+          "type": "String",
+          "value": "PhotoViewer.FileAssoc.Tiff"
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows Photo Viewer\\Capabilities\\FileAssociations",
+          "name": ".tif",
+          "type": "String",
+          "value": "PhotoViewer.FileAssoc.Tiff"
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows Photo Viewer\\Capabilities\\FileAssociations",
+          "name": ".tiff",
+          "type": "String",
+          "value": "PhotoViewer.FileAssoc.Tiff"
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows Photo Viewer\\Capabilities\\FileAssociations",
+          "name": ".ico",
+          "type": "String",
+          "value": "PhotoViewer.FileAssoc.Tiff"
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows Photo Viewer\\Capabilities\\FileAssociations",
+          "name": ".webp",
+          "type": "String",
+          "value": "PhotoViewer.FileAssoc.Tiff"
+        }
+      ]
+    },
+    {
+      "id": "prio",
+      "category": "perf",
+      "title": "Prednost programu u prvom planu",
+      "sub": "Raspoređivač procesora brže reagira na program u kojem radite",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "polarity": "on",
+      "what": "Mijenja način na koji Windows dijeli vrijeme procesora (Win32PrioritySeparation = 0x26): program u prvom planu dobiva kraće, ali češće i jače naglašene odsječke vremena. Sučelje i igre reagiraju malo brže kad se u pozadini nešto radi. Učinak je mali, ali stalan.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ],
+        [
+          "Restart",
+          "Nije potreban"
+        ]
+      ],
+      "tech": [
+        "HKLM\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl",
+        "Win32PrioritySeparation = 38 (0x26)"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl",
+          "name": "Win32PrioritySeparation",
+          "value": 38
+        }
+      ]
+    },
+    {
+      "id": "mmcss",
+      "category": "perf",
+      "title": "Igre i multimedija dobivaju više procesora",
+      "sub": "MMCSS: manje procesora rezervirano za pozadinu",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "polarity": "on",
+      "what": "Windows za pozadinske zadatke rezervira 20 % procesora čak i dok igrate ili gledate video. Ovo smanjuje rezervu na 10 % i igrama daje veći prioritet u MMCSS-u (servisu za raspoređivanje multimedije).",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ],
+        [
+          "Restart",
+          "Preporučen"
+        ]
+      ],
+      "tech": [
+        "…\\Multimedia\\SystemProfile  SystemResponsiveness = 10",
+        "…\\Tasks\\Games  GPU Priority = 8, Priority = 6, Scheduling Category = High"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile",
+          "name": "SystemResponsiveness",
+          "value": 10
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+          "name": "GPU Priority",
+          "value": 8
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+          "name": "Priority",
+          "value": 6
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+          "name": "Scheduling Category",
+          "type": "String",
+          "value": "High"
+        },
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+          "name": "SFIO Priority",
+          "type": "String",
+          "value": "High"
+        }
+      ]
+    },
+    {
+      "id": "nostartdelay",
+      "category": "perf",
+      "title": "Bez umjetne odgode pri pokretanju",
+      "sub": "Programi iz pokretanja kreću odmah, ne nakon 10 s",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "polarity": "on",
+      "rec": true,
+      "what": "Windows namjerno čeka desetak sekundi prije nego pokrene programe iz pokretanja. Na SSD-u to nije potrebno — uz ovu promjenu radna površina je ranije spremna. Na sporom HDD-u ostavite zadano.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "HKCU\\…\\Explorer\\Serialize  StartupDelayInMSec = 0"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize",
+          "name": "StartupDelayInMSec",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "menudelay",
+      "category": "perf",
+      "title": "Brži izbornici",
+      "sub": "Podizbornici se otvaraju odmah (0,1 s umjesto 0,4 s)",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "polarity": "on",
+      "rec": true,
+      "what": "Skraćuje odgodu prije otvaranja podizbornika, pa sučelje djeluje brže.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ],
+        [
+          "Restart",
+          "Odjava"
+        ]
+      ],
+      "tech": [
+        "HKCU\\Control Panel\\Desktop  MenuShowDelay = 100"
+      ],
+      "registry": [
+        {
+          "path": "HKCU\\Control Panel\\Desktop",
+          "name": "MenuShowDelay",
+          "type": "String",
+          "value": "100"
+        }
+      ]
+    },
+    {
+      "id": "fastshutdown",
+      "category": "perf",
+      "title": "Brže gašenje računala",
+      "sub": "Kraće čekanje na servise i programe koji ne odgovaraju",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "polarity": "on",
+      "what": "Pri gašenju Windows čeka do 5 sekundi na svaki servis i program koji ne odgovara. Ovo skraćuje čekanje na 2 sekunde. Programi s nespremljenim dokumentima i dalje vas pitaju žele li spremiti.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "WaitToKillServiceTimeout = 2000",
+        "HungAppTimeout = 2000",
+        "WaitToKillAppTimeout = 2000"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SYSTEM\\CurrentControlSet\\Control",
+          "name": "WaitToKillServiceTimeout",
+          "type": "String",
+          "value": "2000"
+        },
+        {
+          "path": "HKCU\\Control Panel\\Desktop",
+          "name": "HungAppTimeout",
+          "type": "String",
+          "value": "2000"
+        },
+        {
+          "path": "HKCU\\Control Panel\\Desktop",
+          "name": "WaitToKillAppTimeout",
+          "type": "String",
+          "value": "2000"
+        }
+      ]
+    },
+    {
+      "id": "lastaccess",
+      "category": "perf",
+      "title": "Ne bilježi zadnji pristup datotekama",
+      "sub": "Manje pisanja po disku pri svakom čitanju",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "check": "lastaccess",
+      "what": "NTFS pri svakom otvaranju datoteke zapisuje vrijeme zadnjeg pristupa, što znači dodatno pisanje po disku. Ova promjena to isključuje — manje rada za disk i dulji vijek SSD-a. Vrlo rijetki programi za sigurnosne kopije oslanjaju se na ovaj podatak.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "fsutil behavior set disablelastaccess 1"
+      ],
+      "commands": [
+        {
+          "run": "fsutil behavior set disablelastaccess 1",
+          "undo": "fsutil behavior set disablelastaccess 2"
+        }
+      ]
+    },
+    {
+      "id": "searchidx",
+      "category": "perf",
+      "title": "Isključi indeksiranje pretrage",
+      "sub": "Windows Search ne pregledava stalno disk",
+      "badge": "Oprez",
+      "tone": "warn",
+      "what": "Servis za indeksiranje stalno pregledava datoteke da bi pretraga bila trenutna. Isključivanje smanjuje opterećenje diska i procesora (osobito na HDD-u i slabijim računalima), ali pretraga po sadržaju datoteka i u Outlooku postaje spora.",
+      "facts": [
+        [
+          "Rizik",
+          "Srednji — sporija pretraga"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "Servis WSearch → Onemogućen"
+      ],
+      "services": [
+        {
+          "name": "WSearch",
+          "startup": "Disabled"
+        }
+      ]
+    },
+    {
+      "id": "werr",
+      "category": "perf",
+      "title": "Isključi izvještaje o greškama",
+      "sub": "Windows Error Reporting ne skuplja i ne šalje izvještaje",
+      "badge": "Sigurno",
+      "tone": "ok",
+      "what": "Kad se program sruši, Windows skuplja i šalje izvještaj Microsoftu, što troši disk i procesor upravo kad je sustav pod opterećenjem. Ova promjena to isključuje.",
+      "facts": [
+        [
+          "Rizik",
+          "Nizak"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "HKLM\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting  Disabled = 1",
+        "Servis WerSvc → Onemogućen"
+      ],
+      "registry": [
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting",
+          "name": "Disabled",
+          "value": 1
+        }
+      ],
+      "services": [
+        {
+          "name": "WerSvc",
+          "startup": "Disabled"
+        }
+      ]
+    },
+    {
+      "id": "spooler",
+      "category": "perf",
+      "title": "Nemam pisač: isključi servis za ispis",
+      "sub": "Print Spooler — i sigurnosno korisno",
+      "badge": "Oprez",
+      "tone": "warn",
+      "what": "Servis za ispis stalno radi u pozadini i bio je meta poznatih sigurnosnih propusta. Ako nemate pisač (ni „ispis u PDF”), isključite ga. S isključenim servisom ispis i „Microsoft Print to PDF” ne rade.",
+      "facts": [
+        [
+          "Rizik",
+          "Srednji — ispis ne radi"
+        ],
+        [
+          "Može se vratiti",
+          "Da"
+        ]
+      ],
+      "tech": [
+        "Servis Spooler → Onemogućen"
+      ],
+      "services": [
+        {
+          "name": "Spooler",
+          "startup": "Disabled"
+        }
+      ]
     }
   ]
 }

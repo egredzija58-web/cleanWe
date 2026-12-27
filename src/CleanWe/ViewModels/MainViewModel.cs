@@ -26,7 +26,7 @@ public sealed class ConfirmLine
 
 public sealed class MainViewModel : ObservableObject
 {
-    private static readonly string[] GroupOrder = { "Čišćenje", "Privatnost", "Sustav", "Zaštita i vraćanje" };
+    private static readonly string[] GroupOrder = { "Brzi početak", "Čišćenje", "Privatnost", "Sustav", "Zaštita i vraćanje" };
     private static readonly HashSet<string> Dynamic = new() { "startup", "uninstall", "drivers", "apppower", "check", "notify" };
     /// <summary>Kategorije koje se pri svakom otvaranju učitaju iznova (ako ništa nije označeno), da stanje bude svježe.</summary>
     private static readonly HashSet<string> Rescan = new() { "startup", "uninstall", "apppower", "notify", "check" };
@@ -45,6 +45,7 @@ public sealed class MainViewModel : ObservableObject
     public MainViewModel()
     {
         var providers = new List<ICategoryProvider>();
+        providers.Add(new ProfilesProvider());
         providers.AddRange(TweakProvider.File.Categories.Select(c => c.Id == "notify" ? (ICategoryProvider)new NotificationsProvider(c) : new TweakProvider(c)));
         providers.Add(new UninstallProvider());
         providers.Add(new StartupProvider());
@@ -70,11 +71,67 @@ public sealed class MainViewModel : ObservableObject
             Description = "Postavke programa cleanWe. Promjene se primjenjuju odmah, bez tipke Primijeni."
         };
 
-        var order = new[] { "debloat", "uninstall", "startup", "privacy", "network", "perf", "apppower", "look", "notify", "drivers", "system", "check", "security", "sessions" };
+        var order = new[] { "profiles", "debloat", "edge", "uninstall", "startup", "privacy", "network", "perf", "apppower", "look", "explorer", "notify", "drivers", "system", "check", "security", "sessions" };
         foreach (var g in GroupOrder)
             NavGroups.Add(new NavGroup { Name = g, Categories = _all.Where(c => c.Group == g).OrderBy(c => Array.IndexOf(order, c.Id)).ToList() });
 
-        Select(_all.First(c => c.Id == "debloat"));
+        _searchCategory = new CategoryViewModel { Id = "search", Name = "Rezultati pretrage", Group = "", IsSearch = true, Items = new() };
+        Select(_all.First(c => c.Id == "profiles"));
+    }
+
+    // ───────────── Pretraga kroz sve opcije ─────────────
+
+    private readonly CategoryViewModel _searchCategory;
+    private CategoryViewModel _beforeSearch;
+    private string _search = "";
+    private int _searchGen;
+    public string SearchText
+    {
+        get => _search;
+        set { if (Set(ref _search, value ?? "")) _ = RunSearchAsync(); }
+    }
+    public bool HasSearch => !string.IsNullOrWhiteSpace(_search);
+    public RelayCommand ClearSearchCommand => new(() => SearchText = "");
+
+    private static string Fold(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        var n = s.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder(n.Length);
+        foreach (var c in n) if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark) sb.Append(c);
+        return sb.ToString().Replace('đ', 'd');
+    }
+
+    private async Task RunSearchAsync()
+    {
+        var gen = ++_searchGen;
+        Raise(nameof(HasSearch));
+        await Task.Delay(250);
+        if (gen != _searchGen) return;
+        var q = Fold(_search.Trim());
+        if (q.Length == 0)
+        {
+            if (Current?.IsSearch == true) Select(_beforeSearch ?? _all[0]);
+            return;
+        }
+        if (Current?.IsSearch != true) _beforeSearch = Current;
+
+        // Učitaj kategorije s promjenama (ne one koje skeniraju cijelo računalo)
+        foreach (var cat in _all.Where(c => c.Provider is TweakProvider or NotificationsProvider && c.Items == null))
+        {
+            try { cat.Items = (await cat.Provider.LoadAsync()).Select(m => new ItemViewModel(m, cat)).ToList(); } catch { }
+        }
+        if (gen != _searchGen) return;
+        var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var hits = _all.Where(c => c.Items != null && !c.IsSessions)
+            .SelectMany(c => c.Items.Select(i => (i, text: Fold($"{c.Name} {i.Title} {i.Sub} {i.Model.What} {string.Join(" ", i.Model.Tech)}"), title: Fold(i.Title))))
+            .Where(x => words.All(w => x.text.Contains(w)))
+            .OrderByDescending(x => words.All(w => x.title.Contains(w)))
+            .Select(x => x.i).Take(150).ToList();
+        foreach (var old in _searchCategory.Items) old.ShowCategory = false;
+        foreach (var h in hits) h.ShowCategory = true;
+        _searchCategory.Items = hits;
+        Select(_searchCategory);
     }
 
     // ───────────── Odabir kategorije i stavke ─────────────
@@ -103,7 +160,20 @@ public sealed class MainViewModel : ObservableObject
         Sessions.Clear();
         Info = null;
 
+        if (!cat.IsSearch)
+        {
+            foreach (var old in _searchCategory?.Items ?? new()) old.ShowCategory = false;
+            if (!string.IsNullOrEmpty(_search)) { _search = ""; Raise(nameof(SearchText)); Raise(nameof(HasSearch)); }
+        }
         if (cat.IsSessions) { await LoadSessionsAsync(); return; }
+        if (cat.IsSearch)
+        {
+            foreach (var i in cat.Items) Items.Add(i);
+            RaiseHeader();
+            if (Items.Count > 0) Focus(Items[0]);
+            else Info = new InfoViewModel { Head = "Pretraga", Title = "Nema rezultata", What = $"Nijedna opcija ne odgovara upitu „{_search}”. Pokušajte s drugom riječi (npr. edge, telemetrija, miš, disk)." };
+            return;
+        }
         if (cat.IsSettings) { cat.Items ??= BuildSettings(cat); }
 
         // Svježe stanje: dinamične kategorije se učitaju iznova ako u njima ništa nije označeno.
@@ -233,8 +303,8 @@ public sealed class MainViewModel : ObservableObject
     // ───────────── Zaglavlje srednjeg stupca ─────────────
 
     public string CatName => Current?.Name;
-    public string CatDesc => Current?.Description;
-    public bool IsNormal => Current != null && !Current.IsSessions && !Current.IsSettings;
+    public string CatDesc => Current?.IsSearch == true ? $"{Current.Items.Count} rezultata za „{_search.Trim()}” iz svih kategorija. Uz svaki rezultat piše kategorija kojoj pripada." : Current?.Description;
+    public bool IsNormal => Current != null && !Current.IsSessions && !Current.IsSettings && Current.Id != "profiles";
     public bool IsSessionsView => Current?.IsSessions == true;
     public bool IsDrivers => Current?.Id == "drivers";
     public bool IsAppPower => Current?.Id == "apppower";
@@ -578,8 +648,27 @@ public sealed class MainViewModel : ObservableObject
                 new FactViewModel { K = "Točka vraćanja", V = se.RestorePoint ? "Da" : "Ne" }
             },
             HistoryLabel = "Promjene u ovoj sesiji",
-            History = se.Changes.Select(c => new HistoryViewModel { Title = c.Title, Detail = c.Category, Status = c.Reversible ? "Vraća se" : "Ne može se vratiti", Tone = c.Reversible ? "ok" : "bad" }).ToList()
+            History = se.Changes.Select(c => new HistoryViewModel
+            {
+                Title = c.Title, Detail = c.Category, Status = c.Reversible ? "Vraća se" : "Ne može se vratiti", Tone = c.Reversible ? "ok" : "bad",
+                UndoCommand = c.Reversible ? new RelayCommand(async () => await UndoSingleAsync(se, c)) : null
+            }).ToList()
         };
+    }
+
+    private async Task UndoSingleAsync(Session s, SessionChange c)
+    {
+        BusyLog.Clear(); BusyDone = false; BusyTitle = "Poništavam jednu promjenu…"; BusyActionLabel = null; IsBusy = true;
+        await Task.Run(() => UndoEngine.UndoChangeAsync(s, c, Say));
+        if (c.Category is "Izgled" or "File Explorer")
+        {
+            await Proc.CmdAsync("taskkill /f /im explorer.exe", 30);
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = true });
+        }
+        Say("Gotovo. Ostale promjene iz sesije ostaju.");
+        BusyTitle = "Promjena je poništena"; BusyDone = true;
+        foreach (var cat in _all.Where(x => Dynamic.Contains(x.Id))) cat.Items = null;
+        Select(_sessionsCategory);
     }
 
     public RelayCommand MakeRestorePointCommand => new(async () =>
@@ -675,6 +764,18 @@ public sealed class MainViewModel : ObservableObject
         };
         list.Add(new ItemModel
         {
+            Id = "export", Title = "Izvezi odabir i primijenjene promjene", Sub = "Spremi u datoteku za drugo računalo", Tone = "info", InfoOnly = true,
+            What = "Sprema u .json datoteku sve što je trenutno označeno i sve promjene koje su primijenjene (iz aktivnih sesija). Na drugom računalu datoteku učitate opcijom „Uvezi” i iste promjene se označe.",
+            Facts = new() { new[] { "Sadrži", "Samo popis promjena, ne osobne podatke" } }, ActionLabel = "Izvezi u datoteku…"
+        });
+        list.Add(new ItemModel
+        {
+            Id = "import", Title = "Uvezi promjene iz datoteke", Sub = "Označi promjene spremljene na drugom računalu", Tone = "info", InfoOnly = true,
+            What = "Učitava .json datoteku izvezenu iz cleanWea i označi iste promjene na ovom računalu. Ništa se ne primjenjuje dok ne kliknete Primijeni.",
+            Facts = new() { new[] { "Primjena", "Tek nakon tipke Primijeni" } }, ActionLabel = "Uvezi iz datoteke…"
+        });
+        list.Add(new ItemModel
+        {
             Id = "updnow", Title = "Ažuriraj sada", Sub = $"Trenutna verzija {Updater.Current.ToString(3)}", Tone = "info", InfoOnly = true,
             What = $"Odmah provjerava GitHub ({Updater.Repo}). Ako postoji nova verzija, preuzima je, provjerava SHA-256 hash, briše staru verziju, a na njezino mjesto stavlja i pokreće novu. Vaše postavke i sesije ostaju sačuvane.",
             Facts = new()
@@ -687,9 +788,51 @@ public sealed class MainViewModel : ObservableObject
         return list.Select(m => new ItemViewModel(m, cat)).ToList();
     }
 
+    private sealed class ExportFile
+    {
+        public string App { get; set; } = "cleanWe";
+        public string Version { get; set; }
+        public DateTime Created { get; set; }
+        public List<ExportItem> Selected { get; set; } = new();
+        public List<string> Applied { get; set; } = new();
+    }
+    private sealed class ExportItem { public string Id { get; set; } public string Choice { get; set; } }
+
+    private void ExportSelection()
+    {
+        var f = new ExportFile { Version = Updater.Current.ToString(3), Created = DateTime.Now };
+        foreach (var c in _all.Where(c => c.Items != null && (c.Provider is TweakProvider or NotificationsProvider)))
+            foreach (var i in c.Items.Where(i => i.IsChecked && !i.IsPreset)) f.Selected.Add(new ExportItem { Id = i.Id, Choice = i.SelectedChoice?.Model.Id });
+        var tweakIds = TweakProvider.File.Tweaks.Select(t => t.Id).ToHashSet();
+        f.Applied = SessionStore.LoadActive().SelectMany(s => s.Changes).Select(ch => ch.ItemId).Where(id => id != null && tweakIds.Contains(id)).Distinct().ToList();
+        var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "cleanWe postavke (*.json)|*.json", FileName = $"cleanWe-{Environment.MachineName}-{DateTime.Now:yyyyMMdd}.json" };
+        if (dlg.ShowDialog() != true) return;
+        Json.Save(dlg.FileName, f);
+        ShowToast($"Izvezeno: {f.Selected.Count} označenih i {f.Applied.Count} primijenjenih promjena.");
+    }
+
+    private async Task ImportSelectionAsync()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "cleanWe postavke (*.json)|*.json" };
+        if (dlg.ShowDialog() != true) return;
+        var f = Json.Load<ExportFile>(dlg.FileName);
+        var ids = f.Selected.Select(x => x.Id).Concat(f.Applied).Distinct().ToList();
+        await MarkTweaksAsync(ids);
+        foreach (var x in f.Selected.Where(x => x.Choice != null))
+            foreach (var c in _all.Where(c => c.Items != null))
+                foreach (var i in c.Items.Where(i => i.Id == x.Id && i.Choices != null))
+                {
+                    var ch = i.Choices.FirstOrDefault(y => y.Model.Id == x.Choice);
+                    if (ch != null) i.Select(ch);
+                }
+    }
+
     public RelayCommand InfoActionCommand => new(async () =>
     {
         if (_focused?.Id == "updnow") await UpdateNowAsync();
+        else if (_focused?.Id == "export") ExportSelection();
+        else if (_focused?.Id == "import") await ImportSelectionAsync();
+        else if (_focused?.Category.Id == "profiles" && _focused.Model.Tag is IEnumerable<string> pids) await MarkTweaksAsync(pids);
         else if (_focused?.Id == "perfscore" && _focused.Model.Tag is IEnumerable<string> ids) await MarkTweaksAsync(ids);
     });
 

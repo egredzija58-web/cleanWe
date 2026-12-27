@@ -78,6 +78,7 @@ public static class PerfAnalyzer
         public bool Laptop, OnBattery; public string PowerName, PowerGuid;
         public int Processes; public bool Hvci, Vbs;
         public bool GameDvr, GameMode, Hags, Transparency, DiagTrack;
+        public bool StartupDelay, EdgeBackground, DeliveryP2P, SearchIndex, PrioDefault;
     }
 
     private static Raw Collect()
@@ -155,6 +156,11 @@ public static class PerfAnalyzer
         r.Hags = Reg.Get(@"HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode") is int hs && hs == 2;
         r.Transparency = !(Reg.Get(@"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency") is int tr && tr == 0);
         r.DiagTrack = Reg.Get(@"HKLM\SYSTEM\CurrentControlSet\Services\DiagTrack", "Start") is int ds && ds != 4;
+        r.StartupDelay = !(Reg.Get(@"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec") is int sd && sd == 0);
+        r.EdgeBackground = Specials.EdgeExe() != null && !(Reg.Get(@"HKLM\SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled") is int eb && eb == 0);
+        r.DeliveryP2P = !(Reg.Get(@"HKLM\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode") is int dm && dm == 0);
+        r.SearchIndex = Reg.Get(@"HKLM\SYSTEM\CurrentControlSet\Services\WSearch", "Start") is int ws && ws != 4;
+        r.PrioDefault = !(Reg.Get(@"HKLM\SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation") is int ps && ps == 38);
         return r;
     }
 
@@ -195,6 +201,11 @@ public static class PerfAnalyzer
         if (!r.GameMode) Add("Uključite Game Mode", "Windows tijekom igre daje prednost igri i odgađa ažuriranja.", 1, 2, new[] { "gamemode" });
         if (!r.Hags && !r.GenericGpu && WinInfo.Build >= 19041 && r.DiscreteGpu)
             Add("Uključite hardversko GPU raspoređivanje", "Grafička kartica sama raspoređuje svoj posao: manje kašnjenje i ponekad više FPS-a. Treba ponovno pokretanje.", 1, 3, new[] { "hags" });
+        if (r.EdgeBackground) Add("Edge ne radi u pozadini", "Edge se učitava s Windowsom i ostaje raditi kad ga zatvorite, pa troši RAM i procesor.", 1, 3, new[] { "edgebg" });
+        if ((hdd || weak) && r.SearchIndex) Add("Isključite indeksiranje pretrage", $"{(hdd ? "Na HDD-u" : "Na slabijem računalu")} indeksiranje stalno opterećuje disk. Pretraga po sadržaju bit će sporija.", 2, 5, new[] { "searchidx", "lastaccess" });
+        if (!hdd && r.StartupDelay) Add("Bez umjetne odgode pri pokretanju", "Na SSD-u Windows nepotrebno čeka desetak sekundi prije programa iz pokretanja.", 1, 2, new[] { "nostartdelay", "menudelay" });
+        if (r.DiscreteGpu && r.PrioDefault) Add("Prednost igrama i programu u prvom planu", "Raspoređivač procesora i MMCSS daju više vremena programu u kojem radite i igrama.", 1, 2, new[] { "prio", "mmcss" });
+        if (r.DeliveryP2P) Add("Ne dijelite ažuriranja s drugim računalima", "Optimizacija isporuke koristi vaš internet i disk za slanje ažuriranja drugima.", 1, 2, new[] { "deliveryopt" });
         if (r.DiagTrack) Add("Isključite telemetriju", "Servis za telemetriju radi u pozadini i povremeno troši disk, procesor i mrežu.", 1, 2, new[] { "telemetry" });
         if (r.Hvci && r.DiscreteGpu)
             Add("Isključite Memory Integrity (samo za igre)", "Zaštita jezgre (HVCI) u nekim igrama oduzima nekoliko posto performansi. Smanjuje sigurnost, zato se ne označava sama — po želji je označite u Performanse.", 2, 4, new[] { "memint" }, risky: true);

@@ -231,6 +231,20 @@ public static class UndoEngine
         SessionStore.MarkUndone(s);
     }
 
+    /// <summary>Poništava samo jednu promjenu iz sesije; ostale promjene ostaju.</summary>
+    public static async Task UndoChangeAsync(Session s, SessionChange change, Action<string> say)
+    {
+        say($"Vraćam: {change.Title}");
+        foreach (var step in Enumerable.Reverse(change.Undo))
+        {
+            try { await RunAsync(step, say); }
+            catch (Exception ex) { Log.Error("Undo", ex); say("  ⚠ " + ex.Message); }
+        }
+        s.Changes.Remove(change);
+        if (s.Changes.Count == 0) SessionStore.MarkUndone(s);
+        else Json.Save(s.FilePath, s);
+    }
+
     private static async Task RunAsync(UndoStep st, Action<string> say)
     {
         switch (st.Type)
