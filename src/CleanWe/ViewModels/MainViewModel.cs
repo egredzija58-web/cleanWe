@@ -156,6 +156,7 @@ public sealed class MainViewModel : ObservableObject
     {
         foreach (var c in _all.Append(SettingsCategory)) c.IsSelected = c == cat;
         Current = cat;
+        IsLoading = false; // indikator vrijedi samo za kategoriju koja je trenutno otvorena
         Items.Clear();
         Sessions.Clear();
         Info = null;
@@ -193,7 +194,7 @@ public sealed class MainViewModel : ObservableObject
                 cat.Items = new();
                 ShowToast("Greška pri učitavanju: " + ex.Message);
             }
-            finally { IsLoading = false; }
+            finally { if (Current == cat) IsLoading = false; }
         }
         if (Current != cat) return;
         foreach (var i in cat.Items) Items.Add(i);
