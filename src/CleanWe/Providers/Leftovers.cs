@@ -157,14 +157,8 @@ public static class Leftovers
                     if (Generic.Contains(sub)) continue;
                     var path = Reg.Join(hive, root + "\\" + sub);
                     if (Matches(sub, terms)) { found.Add(new Leftover { Kind = "regkey", Path = path, Detail = "postavke programa" }); continue; }
-                    if (Matches(sub, pubTerms))
-                    {
-                        using var pk = k.OpenSubKey(sub);
-                        var subs = pk?.GetSubKeyNames() ?? Array.Empty<string>();
-                        var mine = subs.Where(s => Matches(s, terms)).ToList();
-                        found.Add(new Leftover { Kind = "regkey", Path = path, Detail = "postavke izdavača" });
-                        else foreach (var s in mine) found.Add(new Leftover { Kind = "regkey", Path = path + "\\" + s, Detail = "postavke programa" });
-                    }
+                    // Ključ izdavača (samo izdavači koje nema nijedan drugi instalirani program)
+                    if (Matches(sub, pubTerms)) found.Add(new Leftover { Kind = "regkey", Path = path, Detail = "postavke izdavača" });
                 }
             }
             ScanReg(RegistryHive.CurrentUser, RegistryView.Registry64, "Software");
