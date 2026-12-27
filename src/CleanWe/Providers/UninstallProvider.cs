@@ -1,0 +1,405 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+using CleanWe.Core;
+using Microsoft.Win32;
+
+namespace CleanWe.Providers;
+
+/// <summary>
+/// Deinstalacija: klasični programi (svi ključevi Uninstall, 64/32-bitni, sustav i korisnik) i aplikacije iz Microsoft Storea.
+/// Nakon deinstalacije cleanWe provjerava je li program stvarno uklonjen i po želji čisti ostatke.
+/// </summary>
+public sealed class UninstallProvider : ICategoryProvider
+{
+    public string Id => "uninstall";
+    public string Name => "Uninstall";
+    public string Group => "Čišćenje";
+    public string Icon => "M4 4h16v16H4zM8 12h8";
+    public string Description => "Svi programi instalirani na ovom računalu, uključujući aplikacije iz Microsoft Storea. Za svaki program desno odaberite način uklanjanja. Nakon deinstalacije cleanWe provjeri je li program stvarno uklonjen.";
+
+    public sealed class Entry
+    {
+        public string Name, Publisher, Version, Uninstall, Quiet, KeyPath, InstallLocation, DisplayIcon;
+        public long Size;
+        public DateTime? Installed;
+        public bool Msi, Store;
+        public string Package, Family, Installer; // Installer: MSI, Inno Setup, NSIS, InstallShield, Store, nepoznato
+        public string MsiCode;
+    }
+
+    private static readonly string[] Bloat = { "mcafee", "norton", "wildtangent", "booking.com", "candy crush", "dropbox promotion", "expressvpn", "avast", "avg ", "wps office", "kingsoft", "hp support", "dell supportassist", "lenovo vantage", "acer care", "asus giftbox", "segurazo", "driver booster", "pc app store", "onelaunch", "webcompanion", "bytefence" };
+
+    // ─────────────── Popis ───────────────
+
+    public async Task<List<ItemModel>> LoadAsync()
+    {
+        var entries = await Task.Run(ScanRegistry);
+        try { entries.AddRange(await ScanStoreAsync()); } catch (Exception ex) { Log.Error("Store apps", ex); }
+
+        return entries
+            .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(e => e.Size).First())
+            .OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(ToItem).ToList();
+    }
+
+    private static List<Entry> ScanRegistry()
+    {
+        var list = new List<Entry>();
+        void Scan(RegistryHive hive, RegistryView view, string path)
+        {
+            using var root = RegistryKey.OpenBaseKey(hive, view);
+            using var k = root.OpenSubKey(path);
+            if (k == null) return;
+            foreach (var sub in k.GetSubKeyNames())
+            {
+                try
+                {
+                    using var e = k.OpenSubKey(sub);
+                    if (e == null) continue;
+                    var name = (e.GetValue("DisplayName") as string)?.Trim();
+                    var un = e.GetValue("UninstallString") as string;
+                    var quiet = e.GetValue("QuietUninstallString") as string;
+                    if (string.IsNullOrWhiteSpace(name) || (string.IsNullOrWhiteSpace(un) && string.IsNullOrWhiteSpace(quiet))) continue;
+                    if (e.GetValue("SystemComponent") is int sc && sc == 1) continue;
+                    if (e.GetValue("ParentKeyName") != null) continue; // dio drugog programa (ažuriranja)
+                    var rt = e.GetValue("ReleaseType") as string ?? "";
+                    if (rt.Contains("Update", StringComparison.OrdinalIgnoreCase) || rt.Contains("Hotfix", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    DateTime? inst = null;
+                    if (e.GetValue("InstallDate") is string d && DateTime.TryParseExact(d, "yyyyMMdd", null, System.Globalization.DateTimeStyles.None, out var dt)) inst = dt;
+                    var msi = (e.GetValue("WindowsInstaller") is int wi && wi == 1) || (un ?? "").Contains("msiexec", StringComparison.OrdinalIgnoreCase);
+                    var code = Regex.Match(sub + " " + un, @"\{[0-9A-Fa-f\-]{36}\}").Value;
+                    var entry = new Entry
+                    {
+                        Name = name, Publisher = e.GetValue("Publisher") as string, Version = e.GetValue("DisplayVersion") as string,
+                        Uninstall = un, Quiet = quiet, KeyPath = Reg.Join(hive, path + "\\" + sub),
+                        InstallLocation = (e.GetValue("InstallLocation") as string)?.Trim('"', ' '),
+                        DisplayIcon = e.GetValue("DisplayIcon") as string,
+                        Size = (e.GetValue("EstimatedSize") is int kb ? kb : 0) * 1024L, Installed = inst,
+                        Msi = msi, MsiCode = string.IsNullOrEmpty(code) ? null : code
+                    };
+                    entry.Installer = DetectInstaller(entry);
+                    if (string.IsNullOrEmpty(entry.InstallLocation))
+                    {
+                        var exe = StartupProvider.ExtractExe(un ?? quiet);
+                        if (exe != null && !msi) entry.InstallLocation = Path.GetDirectoryName(exe);
+                    }
+                    list.Add(entry);
+                }
+                catch { }
+            }
+        }
+        const string u = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+        Scan(RegistryHive.LocalMachine, RegistryView.Registry64, u);
+        Scan(RegistryHive.LocalMachine, RegistryView.Registry32, u);
+        Scan(RegistryHive.CurrentUser, RegistryView.Registry64, u);
+        Scan(RegistryHive.CurrentUser, RegistryView.Registry32, u);
+        // Programi instalirani za druge korisnike (npr. kad je cleanWe pokrenut pod drugim administratorom)
+        try
+        {
+            using var users = RegistryKey.OpenBaseKey(RegistryHive.Users, RegistryView.Registry64);
+            foreach (var sid in users.GetSubKeyNames().Where(s => s.StartsWith("S-1-5-21") && !s.EndsWith("_Classes")))
+                Scan(RegistryHive.Users, RegistryView.Registry64, sid + "\\" + u);
+        }
+        catch { }
+        return list;
+    }
+
+    private static async Task<List<Entry>> ScanStoreAsync()
+    {
+        // Aplikacije iz Storea koje korisnik može ukloniti (bez frameworka, sustavskih i neuklonjivih paketa).
+        var ps = "$names=@{}; Get-StartApps | ForEach-Object { $names[$_.AppID.Split('!')[0]] = $_.Name }; " +
+                 "Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object { -not $_.IsFramework -and -not $_.NonRemovable -and $_.SignatureKind -ne 'System' -and -not $_.IsResourcePackage } | " +
+                 "ForEach-Object { $n = $names[$_.PackageFamilyName]; if ($n) { $_.Name + '|' + $_.PackageFullName + '|' + $_.PackageFamilyName + '|' + $_.Version + '|' + $_.Publisher + '|' + $n + '|' + $_.InstallLocation } }";
+        var r = await Proc.PowerShellAsync(ps, 120);
+        var list = new List<Entry>();
+        foreach (var line in r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var p = line.Split('|');
+            if (p.Length < 7) continue;
+            var pub = Regex.Match(p[4], @"O=([^,]+)").Groups[1].Value.Trim('"');
+            list.Add(new Entry
+            {
+                Name = p[5], Package = p[1], Family = p[2], Version = p[3], Publisher = string.IsNullOrEmpty(pub) ? p[4] : pub,
+                InstallLocation = p[6], Store = true, Installer = "Microsoft Store"
+            });
+        }
+        return list;
+    }
+
+    private static string DetectInstaller(Entry e)
+    {
+        if (e.Msi) return "MSI (Windows Installer)";
+        var exe = StartupProvider.ExtractExe(e.Uninstall ?? e.Quiet);
+        var file = Path.GetFileName(exe ?? "").ToLowerInvariant();
+        if (Regex.IsMatch(file, @"^unins\d{3}\.exe$")) return "Inno Setup";
+        if ((e.Uninstall ?? "").Contains("InstallShield", StringComparison.OrdinalIgnoreCase)) return "InstallShield";
+        try
+        {
+            if (exe != null && File.Exists(exe))
+            {
+                using var f = File.OpenRead(exe);
+                var buf = new byte[Math.Min(f.Length, 4 * 1024 * 1024)];
+                var n = f.Read(buf, 0, buf.Length);
+                var text = Encoding.ASCII.GetString(buf, 0, n);
+                if (text.Contains("Nullsoft")) return "NSIS";
+                if (text.Contains("Inno Setup")) return "Inno Setup";
+                if (text.Contains("InstallShield")) return "InstallShield";
+            }
+        }
+        catch { }
+        return "nepoznato";
+    }
+
+    private static bool SupportsSilent(Entry e) =>
+        e.Store || e.Msi || !string.IsNullOrEmpty(e.Quiet) || e.Installer is "Inno Setup" or "NSIS";
+
+    private ItemModel ToItem(Entry e)
+    {
+        var low = e.Name.ToLowerInvariant();
+        var bloat = Bloat.Any(b => low.Contains(b));
+        var risky = low.Contains("microsoft edge") || low.Contains("visual c++") || low.Contains(".net") || low.Contains("directx")
+                    || low.Contains("nvidia graphics driver") || low.Contains("intel(r) management") || low.Contains("windows sdk");
+        var size = Text.Size(e.Size);
+        var sub = string.Join(" · ", new[] { e.Store ? "Microsoft Store" : null, size, e.Publisher }.Where(s => !string.IsNullOrEmpty(s)));
+        var silent = SupportsSilent(e);
+
+        var choices = new List<ChoiceModel>();
+        if (silent) choices.Add(new() { Id = "silent", Label = "Tiha deinstalacija", Sub = "Program se uklanja bez prozora i pitanja.", Badge = "Preporučeno", Tone = "ok" });
+        if (!e.Store) choices.Add(new() { Id = "normal", Label = "Otvori deinstalacijski program", Sub = "Pokreće se programov vlastiti čarobnjak za deinstalaciju. cleanWe čeka da ga dovršite." });
+        choices.Add(new() { Id = "clean", Label = "Deinstaliraj i očisti ostatke", Sub = "Nakon deinstalacije briše i preostalu mapu programa, unos u registru i prečace. Ne može se vratiti.", Badge = "Temeljito", Tone = "warn" });
+
+        return new ItemModel
+        {
+            Id = "un:" + (e.KeyPath ?? e.Package), Title = e.Name, Sub = string.IsNullOrEmpty(sub) ? e.Version : sub,
+            Status = "Instalirano", StatusTone = "neutral", StatusDetail = "Instalirano — može se deinstalirati.",
+            Badge = bloat ? "Preporučeno ukloniti" : risky ? "Oprez" : "", Tone = bloat ? "ok" : "warn", Rec = bloat,
+            What = risky
+                ? "Ovaj paket koriste drugi programi ili Windows. Uklanjanje može uzrokovati da neki programi prestanu raditi. Preporučujemo ga ostaviti ako niste sigurni."
+                : bloat ? "Ovaj program obično dolazi predinstaliran, kao probna verzija ili s drugim programom. Sigurno ga je ukloniti."
+                : e.Store ? "Aplikacija iz Microsoft Storea. Uklanja se za trenutnog korisnika i može se ponovno instalirati iz Storea."
+                : "Uklanja program njegovim vlastitim deinstalacijskim programom. Nakon toga cleanWe provjeri je li program stvarno nestao s popisa instaliranih programa.",
+            Facts = new()
+            {
+                new[] { "Verzija", e.Version ?? "—" },
+                new[] { "Izdavač", e.Publisher ?? "—" },
+                new[] { "Veličina", string.IsNullOrEmpty(size) ? "—" : size },
+                new[] { "Instalirano", e.Installed.HasValue ? Text.Date(e.Installed.Value) : "—" },
+                new[] { "Vrsta instalacije", e.Installer },
+                new[] { "Mapa programa", string.IsNullOrEmpty(e.InstallLocation) ? "—" : e.InstallLocation },
+                new[] { "Može se vratiti", e.Store ? "Da, iz Microsoft Storea" : "Ne (ponovnom instalacijom)" }
+            },
+            Tech = e.Store ? new() { "Remove-AppxPackage " + e.Package } : new() { e.Quiet ?? e.Uninstall, e.KeyPath },
+            ChoiceLabel = "Način uklanjanja", Choices = choices, DefaultChoice = choices[0].Id,
+            Tag = e
+        };
+    }
+
+    // ─────────────── Deinstalacija ───────────────
+
+    public async Task ApplyAsync(ItemModel item, ChoiceModel choice, Recorder rec)
+    {
+        var e = (Entry)item.Tag;
+        var mode = choice?.Id ?? item.DefaultChoice;
+
+        if (e.Store)
+        {
+            rec.Say($"  Uklanjam aplikaciju iz Storea: {e.Name}");
+            var r = await Proc.PowerShellAsync($"Remove-AppxPackage -Package {Proc.Quote(e.Package)} -ErrorAction Stop; 'OK'", 600, l => rec.Say("    " + l));
+            var gone = !(await Proc.PowerShellAsync($"if (Get-AppxPackage -Name {Proc.Quote(e.Package.Split('_')[0])} -ErrorAction SilentlyContinue) {{ 'YES' }}", 60)).Output.Contains("YES");
+            if (!gone) throw new Exception($"{e.Name} nije uklonjen: {r.Output.Trim()}");
+            rec.Say($"  ✓ {e.Name} je uklonjen.");
+            if (mode == "clean") CleanLeftovers(e, rec);
+            rec.NotReversible($"{e.Name} se može ponovno instalirati iz Microsoft Storea.");
+            return;
+        }
+
+        var (file, args) = BuildCommand(e, mode == "normal" ? "normal" : "silent");
+        rec.Say($"  Pokrećem: {file} {args}");
+        await RunAndWaitAsync(file, args, e, rec);
+
+        if (StillInstalled(e))
+        {
+            if (mode == "clean")
+            {
+                rec.Say("  ⚠ Deinstalacijski program nije uklonio unos. Čistim ostatke ručno…");
+                CleanLeftovers(e, rec);
+            }
+            else
+                throw new Exception($"{e.Name} je i dalje instaliran. Deinstalacija je možda otkazana ili traži ponovno pokretanje računala. Pokušajte opciju „Otvori deinstalacijski program” ili „Deinstaliraj i očisti ostatke”.");
+        }
+        else
+        {
+            rec.Say($"  ✓ {e.Name} je uklonjen s popisa instaliranih programa.");
+            if (mode == "clean") CleanLeftovers(e, rec);
+        }
+        rec.NotReversible($"{e.Name} je deinstaliran. Vraća se ponovnom instalacijom programa.");
+    }
+
+    private static (string file, string args) BuildCommand(Entry e, string mode)
+    {
+        if (e.Msi && e.MsiCode != null)
+            return ("msiexec.exe", mode == "silent" ? $"/x {e.MsiCode} /qn /norestart" : $"/x {e.MsiCode}");
+
+        if (mode == "silent" && !string.IsNullOrEmpty(e.Quiet)) return Split(e.Quiet);
+
+        var (file, args) = Split(e.Uninstall ?? e.Quiet);
+        if (mode == "silent")
+        {
+            if (e.Installer == "Inno Setup" && !args.Contains("/VERYSILENT", StringComparison.OrdinalIgnoreCase)) args = (args + " /VERYSILENT /SUPPRESSMSGBOXES /NORESTART").Trim();
+            else if (e.Installer == "NSIS" && !Regex.IsMatch(args, @"(^|\s)/S(\s|$)")) args = (args + " /S").Trim();
+        }
+        return (file, args);
+    }
+
+    private static (string, string) Split(string cmd)
+    {
+        cmd = Environment.ExpandEnvironmentVariables((cmd ?? "").Trim());
+        if (cmd.StartsWith('"'))
+        {
+            var end = cmd.IndexOf('"', 1);
+            if (end > 0) return (cmd[1..end], cmd[(end + 1)..].Trim());
+        }
+        var m = Regex.Match(cmd, @"^(.+?\.exe)(\s+.*)?$", RegexOptions.IgnoreCase);
+        if (m.Success) return (m.Groups[1].Value, m.Groups[2].Value.Trim());
+        var sp = cmd.IndexOf(' ');
+        return sp > 0 ? (cmd[..sp], cmd[(sp + 1)..]) : (cmd, "");
+    }
+
+    private static readonly string[] HelperNames = { "au_", "un_a", "un_b", "uninst", "unins", "uninstall", "_iu14d2n", "uninstaller" };
+
+    /// <summary>Pokreće deinstalacijski program s vidljivim prozorom i čeka da on (i njegove kopije u Tempu) završe.</summary>
+    private static async Task RunAndWaitAsync(string file, string args, Entry e, Recorder rec)
+    {
+        Process p;
+        try
+        {
+            p = Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(file) is { Length: > 0 } d && Directory.Exists(d) ? d : Environment.SystemDirectory });
+        }
+        catch (Exception ex) { throw new Exception($"Deinstalacijski program se ne može pokrenuti ({file}): {ex.Message}"); }
+        if (p == null) return;
+        var sw = Stopwatch.StartNew();
+        await p.WaitForExitAsync();
+        rec.Say($"  Deinstalacijski program je završio (kod {SafeExit(p)}). Provjeravam…");
+
+        // Mnogi deinstalacijski programi kopiraju se u Temp i odmah završe; čekamo dok traju njihove kopije ili dok unos ne nestane.
+        var limit = TimeSpan.FromMinutes(20);
+        var lastSay = DateTime.MinValue;
+        while (sw.Elapsed < limit && StillInstalled(e))
+        {
+            var helpers = Process.GetProcesses().Where(x =>
+            {
+                try { var n = x.ProcessName.ToLowerInvariant(); return HelperNames.Any(h => n.StartsWith(h)); } catch { return false; }
+            }).ToList();
+            if (helpers.Count == 0 && sw.Elapsed > TimeSpan.FromSeconds(8)) break;
+            if ((DateTime.Now - lastSay).TotalSeconds > 15 && helpers.Count > 0)
+            {
+                rec.Say($"  Čekam da deinstalacija završi ({string.Join(", ", helpers.Select(h => h.ProcessName).Distinct())})… Ako se otvorio prozor deinstalacije, dovršite ga.");
+                lastSay = DateTime.Now;
+            }
+            await Task.Delay(1500);
+        }
+    }
+
+    private static string SafeExit(Process p) { try { return p.ExitCode.ToString(); } catch { return "?"; } }
+
+    private static bool StillInstalled(Entry e)
+    {
+        if (e.KeyPath == null) return false;
+        try { using var k = Reg.Open(e.KeyPath); return k != null; } catch { return false; }
+    }
+
+    /// <summary>Briše preostalu mapu programa, unos u registru i prečace u Start izborniku i na radnoj površini.</summary>
+    private static void CleanLeftovers(Entry e, Recorder rec)
+    {
+        // 1) Mapa programa (samo ako je sigurno: ne korijen diska, ne Windows, ne Program Files sam po sebi)
+        var dir = e.InstallLocation;
+        if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir) && IsSafeToDelete(dir))
+        {
+            try { Directory.Delete(dir, true); rec.Say($"  ✓ Obrisana mapa: {dir}"); }
+            catch (Exception ex) { rec.Say($"  ⚠ Mapa nije potpuno obrisana ({ex.Message}). Ostatak će se obrisati nakon ponovnog pokretanja."); ScheduleDelete(dir); }
+        }
+
+        // 2) Unos u registru
+        if (e.KeyPath != null && StillInstalled(e))
+        {
+            try
+            {
+                var (hive, sub) = Reg.Split(e.KeyPath);
+                foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+                {
+                    using var root = RegistryKey.OpenBaseKey(hive, view);
+                    root.DeleteSubKeyTree(sub, false);
+                }
+                rec.Say("  ✓ Uklonjen unos s popisa instaliranih programa");
+            }
+            catch (Exception ex) { rec.Say("  ⚠ Unos u registru nije uklonjen: " + ex.Message); }
+        }
+
+        // 3) Prečaci koji pokazuju na obrisanu mapu ili nose ime programa
+        var folders = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory)
+        };
+        var key = Regex.Replace(e.Name, @"\s*\(.*?\)|\s+[\d.]+$", "").Trim();
+        foreach (var f in folders.Where(Directory.Exists))
+        {
+            IEnumerable<string> links;
+            try { links = Directory.EnumerateFiles(f, "*.lnk", SearchOption.AllDirectories).ToList(); } catch { continue; }
+            foreach (var lnk in links)
+            {
+                var target = StartupProvider.ShortcutTargetPublic(lnk);
+                var byDir = !string.IsNullOrEmpty(dir) && target != null && target.StartsWith(dir, StringComparison.OrdinalIgnoreCase);
+                var byName = key.Length >= 3 && Path.GetFileNameWithoutExtension(lnk).StartsWith(key, StringComparison.OrdinalIgnoreCase) && (target == null || !File.Exists(target));
+                if (byDir || byName)
+                {
+                    try { File.Delete(lnk); rec.Say("  ✓ Obrisan prečac: " + Path.GetFileName(lnk)); } catch { }
+                }
+            }
+            // prazne mape u Start izborniku
+            try
+            {
+                foreach (var d in Directory.EnumerateDirectories(f, "*", SearchOption.AllDirectories).OrderByDescending(x => x.Length))
+                    if (!Directory.EnumerateFileSystemEntries(d).Any() && Path.GetFileName(d).StartsWith(key.Split(' ')[0], StringComparison.OrdinalIgnoreCase)) Directory.Delete(d);
+            }
+            catch { }
+        }
+    }
+
+    private static bool IsSafeToDelete(string dir)
+    {
+        try
+        {
+            var full = Path.GetFullPath(dir).TrimEnd('\\');
+            var forbidden = new[]
+            {
+                Path.GetPathRoot(full)?.TrimEnd('\\'),
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles),
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Environment.GetFolderPath(Environment.SpecialFolder.Desktop)
+            }.Where(x => !string.IsNullOrEmpty(x)).Select(x => x.TrimEnd('\\'));
+            if (forbidden.Any(x => string.Equals(x, full, StringComparison.OrdinalIgnoreCase))) return false;
+            if (full.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase)) return false;
+            return full.Count(c => c == '\\') >= 2; // barem dvije razine ispod korijena diska
+        }
+        catch { return false; }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool MoveFileEx(string existing, string newName, int flags);
+
+    private static void ScheduleDelete(string dir)
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)) MoveFileEx(f, null, 4); // MOVEFILE_DELAY_UNTIL_REBOOT
+            foreach (var d in Directory.EnumerateDirectories(dir, "*", SearchOption.AllDirectories).OrderByDescending(x => x.Length)) MoveFileEx(d, null, 4);
+            MoveFileEx(dir, null, 4);
+        }
+        catch { }
+    }
+}

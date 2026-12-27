@@ -185,8 +185,88 @@ public static class SelfTest
         }
         catch (Exception ex) { Fail("Tema: " + ex.Message); }
 
+
+        // Pokretanje i deinstalacija (testni unosi)
         Line("");
-        Line("## 5. Greške sučelja");
+        Line("## 5. Pokretanje i deinstalacija");
+        try
+        {
+            const string runKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+            using (var k = Registry.CurrentUser.CreateSubKey(runKey, true)) k.SetValue("cleanWeTest", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "notepad.exe"));
+            var sp = new StartupProvider();
+            var list = await sp.LoadAsync();
+            var kinds = string.Join(", ", list.Select(i => ((StartupProvider.Entry)i.Tag).Kind).GroupBy(x => x).Select(g => $"{g.Key}: {g.Count()}"));
+            var it = list.FirstOrDefault(i => i.Title.StartsWith("cleanWeTest"));
+            if (it == null) Fail($"Testni unos u Run nije pronađen (ukupno {list.Count} stavki: {kinds})");
+            else
+            {
+                Pass($"Pokretanje: {list.Count} stavki ({kinds}), testni unos pronađen kao „{it.Status}”");
+                var change = new SessionChange { Title = "test" };
+                await sp.ApplyAsync(it, it.Choices.First(c => c.Id == "disable"), new Recorder(change, _ => { }));
+                var after = (await sp.LoadAsync()).FirstOrDefault(i => i.Title.StartsWith("cleanWeTest"));
+                if (after?.Status == "Neaktivno") Pass("Isključivanje iz pokretanja: stanje „Neaktivno”"); else Fail($"Nakon isključivanja stanje je „{after?.Status}”");
+                await UndoEngine.UndoAsync(new Session { Changes = { change } }, _ => { });
+                after = (await sp.LoadAsync()).FirstOrDefault(i => i.Title.StartsWith("cleanWeTest"));
+                if (after?.Status == "Aktivno") Pass("Poništavanje: ponovno „Aktivno”"); else Fail($"Nakon poništavanja stanje je „{after?.Status}”");
+            }
+            using (var k = Registry.CurrentUser.OpenSubKey(runKey, true)) k?.DeleteValue("cleanWeTest", false);
+
+            // Deinstalacija: program koji se stvarno ukloni (+ čišćenje ostataka) i program čiji deinstalacijski program ne napravi ništa
+            const string un = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
+            var dir = Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "cleanWeTest", "App");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "app.txt"), "test");
+            using (var k = Registry.CurrentUser.CreateSubKey(un + "cleanWeTestOk", true))
+            {
+                k.SetValue("DisplayName", "cleanWe Test App");
+                k.SetValue("Publisher", "cleanWe");
+                k.SetValue("InstallLocation", dir);
+                k.SetValue("UninstallString", $@"cmd.exe /c reg delete ""HKCU\{un}cleanWeTestOk"" /f");
+            }
+            using (var k = Registry.CurrentUser.CreateSubKey(un + "cleanWeTestBad", true))
+            {
+                k.SetValue("DisplayName", "cleanWe Test Stuck");
+                k.SetValue("UninstallString", "cmd.exe /c exit 0");
+            }
+            var up = new UninstallProvider();
+            var apps = await up.LoadAsync();
+            var store = apps.Count(a => ((UninstallProvider.Entry)a.Tag).Store);
+            var ok = apps.FirstOrDefault(a => a.Title == "cleanWe Test App");
+            var bad = apps.FirstOrDefault(a => a.Title == "cleanWe Test Stuck");
+            if (ok == null || bad == null) Fail($"Testni programi nisu na popisu (ukupno {apps.Count})");
+            else
+            {
+                Pass($"Uninstall: {apps.Count} programa (od toga {store} iz Microsoft Storea), testni programi pronađeni");
+                await up.ApplyAsync(ok, ok.Choices.First(c => c.Id == "clean"), new Recorder(new SessionChange(), l => Log.Write("UNTEST " + l)));
+                var keyGone = Registry.CurrentUser.OpenSubKey(un + "cleanWeTestOk") == null;
+                if (keyGone && !Directory.Exists(dir)) Pass("Deinstaliraj i očisti ostatke: unos i mapa programa su uklonjeni");
+                else Fail($"Nakon deinstalacije: unos postoji={!keyGone}, mapa postoji={Directory.Exists(dir)}");
+
+                try
+                {
+                    await up.ApplyAsync(bad, bad.Choices.First(c => c.Id == "normal"), new Recorder(new SessionChange(), _ => { }));
+                    Fail("Deinstalacija koja ništa ne napravi prijavljena je kao uspješna");
+                }
+                catch (Exception ex) when (ex.Message.Contains("i dalje instaliran")) { Pass("Neuspjela deinstalacija je ispravno prijavljena: „" + ex.Message[..Math.Min(80, ex.Message.Length)] + "…”"); }
+                await up.ApplyAsync(bad, bad.Choices.First(c => c.Id == "clean"), new Recorder(new SessionChange(), _ => { }));
+                if (Registry.CurrentUser.OpenSubKey(un + "cleanWeTestBad") == null) Pass("Čišćenje ostataka uklonilo je i zaglavljeni unos");
+                else Fail("Zaglavljeni unos nije uklonjen čišćenjem ostataka");
+            }
+            Registry.CurrentUser.DeleteSubKeyTree(un + "cleanWeTestOk", false);
+            Registry.CurrentUser.DeleteSubKeyTree(un + "cleanWeTestBad", false);
+            try { Directory.Delete(Path.GetDirectoryName(dir)!, true); } catch { }
+
+            await vm.SelectAsync(vm.AllCategories.First(c => c.Id == "startup"));
+            await Idle();
+            await Shot(w, outDir, $"{++shot:00}-startup.png");
+            await vm.SelectAsync(vm.AllCategories.First(c => c.Id == "uninstall"));
+            await Idle();
+            await Shot(w, outDir, $"{++shot:00}-uninstall.png");
+        }
+        catch (Exception ex) { Fail("Pokretanje/deinstalacija: " + ex); }
+
+        Line("");
+        Line("## 6. Greške sučelja");
         if (Errors.Count == 0) Pass("Nijedna neobrađena greška u sučelju");
         foreach (var e in Errors) Fail("Neobrađena greška: " + e);
 
