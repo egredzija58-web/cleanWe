@@ -1010,6 +1010,7 @@ public sealed class MainViewModel : ObservableObject
 
     public async Task StartupChecksAsync(bool guardMode)
     {
+        _ = CleanWe.Providers.UninstallProvider.Warmup();
         try
         {
             var drift = await Guard.CheckAsync();

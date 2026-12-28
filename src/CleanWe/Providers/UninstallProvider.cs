@@ -46,7 +46,7 @@ public sealed partial class UninstallProvider : ICategoryProvider
         var tMsi = SafeTask(ScanMsiAsync, "MSI");
         var tStore = SafeTask(ScanStoreAsync, "Store apps");
         var tCp = SafeTask(ScanControlPanelAsync, "Control Panel");
-        var tParts = SafeTask(ScanWindowsPartsAsync, "Windows parts");
+        var tParts = Warmup();
 
         try
         {
@@ -77,6 +77,7 @@ public sealed partial class UninstallProvider : ICategoryProvider
         { var wp = await tParts; entries.AddRange(wp); parts = wp.Count; }
 
         _all = entries;
+        _parts = null; Warmup(); // svježi podaci za sljedeće otvaranje, u pozadini
         LastStats = $"registar {reg}, Windows Installer +{msi}, Microsoft Store {store}, Upravljačka ploča +{cp}, neregistrirani {port}, dijelovi Windowsa i driveri {parts}";
         Log.Write("Uninstall izvori: " + LastStats);
 
@@ -287,6 +288,10 @@ public sealed partial class UninstallProvider : ICategoryProvider
             Tag = e
         };
     }
+
+    private static Task<List<Entry>> _parts;
+    /// <summary>Dijelovi Windowsa i driveri (DISM je spor) čitaju se unaprijed, čim se cleanWe pokrene.</summary>
+    public static Task<List<Entry>> Warmup() => _parts ??= SafeTask(ScanWindowsPartsAsync, "Windows parts");
 
     private static async Task<List<Entry>> SafeTask(Func<Task<List<Entry>>> f, string what)
     {
