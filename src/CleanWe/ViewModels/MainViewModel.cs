@@ -93,6 +93,35 @@ public sealed class MainViewModel : ObservableObject
     public bool HasSearch => !string.IsNullOrWhiteSpace(_search);
     public RelayCommand ClearSearchCommand => new(() => SearchText = "");
 
+    // ── Pretraga unutar otvorene kategorije (npr. Uninstall po imenu) ──
+    private string _filter = "";
+    public string FilterText
+    {
+        get => _filter;
+        set { if (Set(ref _filter, value ?? "")) { Raise(nameof(HasFilter)); ApplyFilter(); } }
+    }
+    public bool HasFilter => !string.IsNullOrEmpty(_filter);
+    public RelayCommand ClearFilterCommand => new(() => FilterText = "");
+
+    internal void ApplyFilter()
+    {
+        if (Current?.Items == null || Current.IsSearch || Current.IsSessions) return;
+        var q = Fold(_filter.Trim());
+        var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Items.Clear();
+        foreach (var i in Current.Items)
+        {
+            if (words.Length > 0)
+            {
+                var t = Fold($"{i.Title} {i.Sub}");
+                if (!words.All(w => t.Contains(w))) continue;
+            }
+            Items.Add(i);
+        }
+        Raise(nameof(CatCountText)); Raise(nameof(FilterEmpty));
+    }
+    public bool FilterEmpty => HasFilter && Items.Count == 0;
+
     private static string Fold(string s)
     {
         if (string.IsNullOrEmpty(s)) return "";
@@ -158,6 +187,7 @@ public sealed class MainViewModel : ObservableObject
         Current = cat;
         IsLoading = false; // indikator vrijedi samo za kategoriju koja je trenutno otvorena
         Items.Clear();
+        if (_filter.Length > 0) { _filter = ""; Raise(nameof(FilterText)); Raise(nameof(HasFilter)); Raise(nameof(FilterEmpty)); }
         Sessions.Clear();
         Info = null;
 
@@ -315,7 +345,8 @@ public sealed class MainViewModel : ObservableObject
         {
             if (Current?.Items == null) return "";
             var real = Current.Items.Where(i => !i.IsPreset && i.HasBox).ToList();
-            return $"{real.Count(i => i.IsChecked)} od {real.Count} odabrano";
+            var shown = HasFilter ? $"prikazano {Items.Count} od {Current.Items.Count} · " : "";
+            return $"{shown}{real.Count(i => i.IsChecked)} od {real.Count} odabrano";
         }
     }
 

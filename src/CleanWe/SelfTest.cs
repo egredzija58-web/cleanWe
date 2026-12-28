@@ -306,8 +306,44 @@ public static class SelfTest
                 k.SetValue("DisplayName", "cleanWe Test Stuck");
                 k.SetValue("UninstallString", "cmd.exe /c exit 0");
             }
+            using (var k = Registry.CurrentUser.CreateSubKey(un + "cleanWeTestNoUn", true))
+            {
+                k.SetValue("DisplayName", "cleanWe Test NoUninstaller");
+            }
+            var portDir = Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "cleanWePortableTest");
+            Directory.CreateDirectory(portDir);
+            File.Copy(Path.Combine(Environment.SystemDirectory, "where.exe"), Path.Combine(portDir, "porttool.exe"), true);
             var up = new UninstallProvider();
             var apps = await up.LoadAsync();
+            Line($"- Izvori: {UninstallProvider.LastStats}");
+            foreach (var g in apps.GroupBy(a => ((UninstallProvider.Entry)a.Tag).Kind)) Line($"  - {g.Key}: {g.Count()} (npr. {string.Join("; ", g.Take(3).Select(a => a.Title))})");
+            if (apps.Any(a => a.Title == "cleanWe Test NoUninstaller")) Pass("Program bez deinstalacijskog programa je na popisu");
+            else Fail("Program bez UninstallString nije na popisu");
+            var pt = apps.FirstOrDefault(a => a.Title.StartsWith("cleanWePortableTest"));
+            if (pt != null) Pass("Neregistrirani (portable) program pronađen: " + pt.Title);
+            else Fail("Neregistrirani program u C:\\cleanWePortableTest nije pronađen");
+            try
+            {
+                var cpList = await UninstallProvider.ScanControlPanelAsync();
+                var have = apps.Select(a => UninstallProvider.NormName(a.Title)).ToHashSet();
+                var miss = cpList.Where(c => !have.Contains(UninstallProvider.NormName(c.Name))).Select(c => c.Name).ToList();
+                if (cpList.Count == 0) Line("- Upravljačka ploča nije vratila popis (poslužitelj bez ljuske?)");
+                else if (miss.Count == 0) Pass($"Svih {cpList.Count} programa iz Upravljačke ploče je u cleanWeu");
+                else Fail($"Nedostaje {miss.Count} od {cpList.Count} programa iz Upravljačke ploče: {string.Join(", ", miss.Take(10))}");
+            }
+            catch (Exception ex) { Fail("Usporedba s Upravljačkom pločom: " + ex.Message); }
+            if (pt != null)
+            {
+                await up.ApplyAsync(pt, pt.Choices[0], new Recorder(new SessionChange(), l => Log.Write("UNTEST " + l)));
+                if (!Directory.Exists(portDir)) Pass("Neregistrirani program je obrisan (mapa u Košu za smeće)"); else Fail("Mapa neregistriranog programa nije obrisana");
+            }
+            var nou = apps.FirstOrDefault(a => a.Title == "cleanWe Test NoUninstaller");
+            if (nou != null)
+            {
+                await up.ApplyAsync(nou, nou.Choices[0], new Recorder(new SessionChange(), _ => { }));
+                if (Registry.CurrentUser.OpenSubKey(un + "cleanWeTestNoUn") == null) Pass("Program bez deinstalacijskog programa uklonjen ručno"); else Fail("Unos bez deinstalacijskog programa nije uklonjen");
+            }
+            try { Directory.Delete(portDir, true); } catch { }
             var store = apps.Count(a => ((UninstallProvider.Entry)a.Tag).Store);
             var ok = apps.FirstOrDefault(a => a.Title == "cleanWe Test App");
             var bad = apps.FirstOrDefault(a => a.Title == "cleanWe Test Stuck");
@@ -355,6 +391,15 @@ public static class SelfTest
             await vm.SelectAsync(vm.AllCategories.First(c => c.Id == "uninstall"));
             await Idle();
             await Shot(w, outDir, $"{++shot:00}-uninstall.png");
+            var total = vm.Items.Count;
+            vm.FilterText = "microsoft";
+            await Idle();
+            var filtered = vm.Items.Count;
+            await Shot(w, outDir, $"{++shot:00}-uninstall-search.png");
+            if (filtered > 0 && filtered < total && vm.Items.All(i => (i.Title + " " + i.Sub).Contains("icrosoft", StringComparison.OrdinalIgnoreCase)))
+                Pass($"Pretraga u Uninstallu: „microsoft” → {filtered} od {total}");
+            else Fail($"Pretraga u Uninstallu ne radi ({filtered} od {total})");
+            vm.FilterText = "";
         }
         catch (Exception ex) { Fail("Pokretanje/deinstalacija: " + ex); }
 
