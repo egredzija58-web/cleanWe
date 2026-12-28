@@ -176,6 +176,22 @@ public sealed partial class UninstallProvider
         "cleanwe", "temp", "tmp", "boot", "efi", "xboxgames", "windows.old", "esd", "swsetup", "dell", "hp", "lenovo"
     };
 
+    /// <summary>Mapa izravno na korijenu diska (npr. C:\\Python312) koja nije sustavska.</summary>
+    private static bool IsSafeTopLevel(string dir)
+    {
+        try
+        {
+            var full = Path.GetFullPath(dir).TrimEnd('\\');
+            var parent = Path.GetDirectoryName(full);
+            if (parent == null || parent.TrimEnd('\\').Length > 2) return false;
+            var leaf = Path.GetFileName(full).ToLowerInvariant();
+            if (SkipFolders.Contains(leaf) || leaf.StartsWith("$") || leaf.StartsWith("windows") || leaf.StartsWith("program")) return false;
+            var exeDir = Path.GetDirectoryName(Paths.ExePath);
+            return exeDir == null || !exeDir.StartsWith(full, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
     private static List<Entry> ScanPortable(List<Entry> known)
     {
         var list = new List<Entry>();
@@ -206,17 +222,16 @@ public sealed partial class UninstallProvider
                     if (locs.Any(l => l.Equals(dt, StringComparison.OrdinalIgnoreCase) || l.StartsWith(dt + "\\", StringComparison.OrdinalIgnoreCase) || dt.StartsWith(l + "\\", StringComparison.OrdinalIgnoreCase))) continue;
                     var nl = NormName(leaf);
                     if (nl.Length < 3 || names.Any(n => n == nl || (n.Length >= 5 && (nl.StartsWith(n) || n.StartsWith(nl) && nl.Length >= 5)))) continue;
-                    var exes = Directory.EnumerateFiles(d, "*.exe", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true }).Take(50).ToList();
+                    var exes = Directory.EnumerateFiles(d, "*.exe", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 1, IgnoreInaccessible = true }).Take(30).ToList();
                     if (exes.Count == 0) continue;
                     var main = exes.OrderBy(x => x.Count(c => c == '\\')).ThenByDescending(x => new FileInfo(x).Length).First();
                     string company = null, product = null;
                     try { var vi = System.Diagnostics.FileVersionInfo.GetVersionInfo(main); company = vi.CompanyName?.Trim(); product = vi.ProductName?.Trim(); } catch { }
-                    long size = 0;
-                    try { size = new DirectoryInfo(d).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).Take(20000).Sum(f => f.Length); } catch { }
+                    long size = 0; // veličina se ne računa pri učitavanju (bilo bi presporo za velike mape)
                     list.Add(new Entry
                     {
                         Kind = "portable", Source = top ? "Neregistriran program (na disku C:)" : "Neregistriran program (bez instalacije)",
-                        Name = string.IsNullOrWhiteSpace(product) || product.Length > 60 ? leaf : $"{leaf} — {product}", Publisher = company,
+                        Name = string.IsNullOrWhiteSpace(product) || product.Length > 60 || product.Contains("Operating System") || NormName(product) == NormName(leaf) ? leaf : $"{leaf} — {product}", Publisher = company,
                         InstallLocation = d, Size = size, Installer = "Bez instalacije (portable ili ostatak)"
                     });
                 }
@@ -266,7 +281,7 @@ public sealed partial class UninstallProvider
                 case "DRV" when p.Length >= 7:
                     list.Add(new Entry
                     {
-                        Kind = "driver", Source = "Paket drivera", Name = $"{p[2]} · {p[3]} driver ({p[5]})", DriverInf = p[1], Publisher = p[2], Version = p[4],
+                        Kind = "driver", Source = "Paket drivera", Name = $"{p[2]} · {p[3]} driver ({Path.GetFileName(p[5])})", DriverInf = p[1], Publisher = p[2], Version = p[4],
                         Installed = DateTime.TryParse(p[6], out var dd) ? dd : null, Installer = "Paket drivera (spremište drivera)"
                     });
                     break;
@@ -320,7 +335,7 @@ public sealed partial class UninstallProvider
             {
                 Leftovers.KillFrom(new[] { e.InstallLocation }, rec);
                 var list = await Leftovers.FindAsync(e, _all);
-                if (!list.Any(l => l.Kind == "folder" && l.Path.Equals(e.InstallLocation, StringComparison.OrdinalIgnoreCase)) && Leftovers.IsSafeFolder(e.InstallLocation))
+                if (!list.Any(l => l.Kind == "folder" && l.Path.Equals(e.InstallLocation, StringComparison.OrdinalIgnoreCase)) && (Leftovers.IsSafeFolder(e.InstallLocation) || IsSafeTopLevel(e.InstallLocation)))
                     list.Insert(0, new Leftover { Kind = "folder", Path = e.InstallLocation, Detail = "mapa programa", Size = e.Size });
                 foreach (var l in list) rec.Say($"    • {l.Detail}: {l.Path}{(l.Size > 0 ? " (" + Text.Size(l.Size) + ")" : "")}");
                 await Leftovers.DeleteAsync(list, e.InstallLocation, rec);

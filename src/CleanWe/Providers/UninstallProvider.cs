@@ -42,16 +42,22 @@ public sealed partial class UninstallProvider : ICategoryProvider
         var names = entries.Select(e => NormName(e.Name)).ToHashSet();
         var codes = entries.Where(e => e.MsiCode != null).Select(e => e.MsiCode.ToUpperInvariant()).ToHashSet();
 
+        // Sporiji izvori se čitaju istovremeno
+        var tMsi = SafeTask(ScanMsiAsync, "MSI");
+        var tStore = SafeTask(ScanStoreAsync, "Store apps");
+        var tCp = SafeTask(ScanControlPanelAsync, "Control Panel");
+        var tParts = SafeTask(ScanWindowsPartsAsync, "Windows parts");
+
         try
         {
-            foreach (var m in await ScanMsiAsync())
+            foreach (var m in await tMsi)
                 if (!codes.Contains(m.MsiCode.ToUpperInvariant()) && names.Add(NormName(m.Name))) { entries.Add(m); msi++; codes.Add(m.MsiCode.ToUpperInvariant()); }
         }
         catch (Exception ex) { Log.Error("MSI", ex); }
 
         try
         {
-            var st = await ScanStoreAsync();
+            var st = await tStore;
             entries.AddRange(st); store += st.Count;
             var fams = st.Select(x => x.Family).Where(f => f != null).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var more = await ScanStoreAllUsersAsync(fams);
@@ -62,13 +68,13 @@ public sealed partial class UninstallProvider : ICategoryProvider
 
         try
         {
-            foreach (var c in await ScanControlPanelAsync())
+            foreach (var c in await tCp)
                 if (names.Add(NormName(c.Name))) { entries.Add(c); cp++; }
         }
         catch (Exception ex) { Log.Error("Control Panel", ex); }
 
         try { var pt = await Task.Run(() => ScanPortable(entries)); entries.AddRange(pt); port = pt.Count; } catch (Exception ex) { Log.Error("Portable", ex); }
-        try { var wp = await ScanWindowsPartsAsync(); entries.AddRange(wp); parts = wp.Count; } catch (Exception ex) { Log.Error("Windows parts", ex); }
+        { var wp = await tParts; entries.AddRange(wp); parts = wp.Count; }
 
         _all = entries;
         LastStats = $"registar {reg}, Windows Installer +{msi}, Microsoft Store {store}, Upravljačka ploča +{cp}, neregistrirani {port}, dijelovi Windowsa i driveri {parts}";
@@ -280,6 +286,11 @@ public sealed partial class UninstallProvider : ICategoryProvider
             ChoiceLabel = "Način uklanjanja", Choices = choices, DefaultChoice = choices[0].Id,
             Tag = e
         };
+    }
+
+    private static async Task<List<Entry>> SafeTask(Func<Task<List<Entry>>> f, string what)
+    {
+        try { return await Task.Run(f); } catch (Exception ex) { Log.Error(what, ex); return new(); }
     }
 
     // ─────────────── Deinstalacija ───────────────
